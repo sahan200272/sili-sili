@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus, Search, Trash2, User } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatQty, lineTotal, parseMoney, parseQty, centsToInput } from "@/lib/money";
-import { PRICE_LABEL, resolvePrice, qualifiesForWholesale, type BillMode } from "@/lib/pricing";
+import { PRICE_LABEL, SALE_TYPE_LABEL, resolvePrice, qualifiesForWholesale, soldAs, type BillMode } from "@/lib/pricing";
 import { inputClass } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
 import { getCustomerPrices } from "../customers/actions";
@@ -87,13 +87,15 @@ export function BillingScreen({
   );
   const subtotal = priced.reduce((s, x) => s + x.total, 0);
 
-  const results = useMemo(() => {
+  // Only products sold the way this bill is (retail or wholesale) are offered
+  const { results, hidden } = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const list = words.length
+    const matches = words.length
       ? products.filter((p) => words.every((w) => p.name.toLowerCase().includes(w) || p.category?.toLowerCase().includes(w)))
       : products;
-    return list.slice(0, 40);
-  }, [products, query]);
+    const inMode = matches.filter((p) => soldAs(p, mode));
+    return { results: inMode.slice(0, 40), hidden: words.length ? matches.length - inMode.length : 0 };
+  }, [products, query, mode]);
 
   const qtyIn = (id: string) => lines.find((l) => l.productId === id)?.qty ?? 0;
 
@@ -208,7 +210,7 @@ export function BillingScreen({
               {results.map((p) => {
                 const inBill = qtyIn(p.id);
                 const sp = special[p.id];
-                const price = sp ?? (mode === "wholesale" ? p.wholesalePrice : p.retailPrice);
+                const price = sp ?? resolvePrice(p, { qty: 1 }, mode).price;
                 return (
                   <li key={p.id}>
                     <button
@@ -220,6 +222,7 @@ export function BillingScreen({
                         <span className="block font-semibold leading-snug">{p.name}</span>
                         <span className={cn("num block text-sm", p.stock <= 0 ? "text-bad" : "text-muted")}>
                           {p.stock <= 0 ? "Out of stock" : `${formatQty(p.stock)} ${p.unit} left`}
+                          {p.saleType !== "both" && <span className="text-(--m-deep)">, {SALE_TYPE_LABEL[p.saleType].toLowerCase()}</span>}
                         </span>
                       </span>
                       <span className="num shrink-0 text-right">
@@ -239,7 +242,23 @@ export function BillingScreen({
                   </li>
                 );
               })}
-              {results.length === 0 && <li className="px-3 py-6 text-center text-muted">No product matches “{query}”.</li>}
+              {results.length === 0 && hidden === 0 && (
+                <li className="px-3 py-6 text-center text-muted">
+                  {query ? `No product matches “${query}”.` : `No products are sold ${mode} yet.`}
+                </li>
+              )}
+              {hidden > 0 && (
+                <li className="px-3 py-3 text-center text-sm text-muted">
+                  {hidden} more {hidden === 1 ? "match is" : "matches are"} sold {mode === "retail" ? "wholesale" : "retail"} only.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setMode(mode === "retail" ? "wholesale" : "retail")}
+                    className="font-semibold text-(--m-deep) underline"
+                  >
+                    Switch to {mode === "retail" ? "Wholesale" : "Retail"}
+                  </button>
+                </li>
+              )}
             </ul>
           )}
         </section>
@@ -337,6 +356,11 @@ export function BillingScreen({
                       </button>
                       <span className="num shrink-0 text-right font-display text-lg font-bold">{formatMoney(total)}</span>
                     </div>
+                    {!soldAs(p, mode) && (
+                      <p className="mt-1.5 text-sm font-semibold text-(--m-deep)">
+                        {SALE_TYPE_LABEL[p.saleType]}, so it stays at the {p.saleType} price
+                      </p>
+                    )}
                     {over && (
                       <p className="mt-1.5 text-sm font-semibold text-warn">
                         Only {formatQty(Math.max(p.stock, 0))} {p.unit} in stock
@@ -492,14 +516,18 @@ function PriceEditor({
       <div className={cn(mode === "retail" ? "mode-retail" : "mode-wholesale")}>
         <p className="font-semibold">{product.name}</p>
         <dl className="num mt-2 grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-field bg-retail-soft px-3 py-2 text-retail-deep">
-            <dt>Retail</dt>
-            <dd className="font-bold">{formatMoney(product.retailPrice)}</dd>
-          </div>
-          <div className="rounded-field bg-whole-soft px-3 py-2 text-whole-deep">
-            <dt>Wholesale</dt>
-            <dd className="font-bold">{formatMoney(product.wholesalePrice)}</dd>
-          </div>
+          {product.saleType !== "wholesale" && (
+            <div className="rounded-field bg-retail-soft px-3 py-2 text-retail-deep">
+              <dt>Retail</dt>
+              <dd className="font-bold">{formatMoney(product.retailPrice)}</dd>
+            </div>
+          )}
+          {product.saleType !== "retail" && (
+            <div className="rounded-field bg-whole-soft px-3 py-2 text-whole-deep">
+              <dt>Wholesale</dt>
+              <dd className="font-bold">{formatMoney(product.wholesalePrice)}</dd>
+            </div>
+          )}
           {special != null && (
             <div className="col-span-2 rounded-field bg-warn-soft px-3 py-2 text-warn">
               <dt>{customer?.name}&apos;s special price</dt>

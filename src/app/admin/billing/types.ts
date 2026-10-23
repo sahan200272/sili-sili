@@ -3,6 +3,7 @@ export type BillProduct = {
   name: string;
   unit: string;
   category: string | null;
+  saleType: "both" | "retail" | "wholesale";
   retailPrice: number;
   wholesalePrice: number;
   wholesaleMinQty: number;

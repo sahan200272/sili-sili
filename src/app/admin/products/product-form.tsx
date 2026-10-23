@@ -6,6 +6,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { UNITS } from "@/config/shop";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import type { Category, Product } from "@/db/schema";
+import { SALE_TYPE_LABEL, type SaleType } from "@/lib/pricing";
+import { cn } from "@/lib/cn";
 
 export function ProductForm({ product, categories }: { product?: Product; categories: Category[] }) {
   const [state, action] = useActionState<ProductState, FormData>(saveProduct, {});
@@ -15,6 +17,9 @@ export function ProductForm({ product, categories }: { product?: Product; catego
   const [retail, setRetail] = useState(centsToInput(product?.retailPrice));
   const [whole, setWhole] = useState(centsToInput(product?.wholesalePrice));
   const [cost, setCost] = useState(centsToInput(product?.costPrice || null));
+  const [saleType, setSaleType] = useState<SaleType>(product?.saleType ?? "both");
+  const sellsRetail = saleType !== "wholesale";
+  const sellsWholesale = saleType !== "retail";
 
   const r = parseMoney(retail);
   const w = parseMoney(whole);
@@ -62,51 +67,95 @@ export function ProductForm({ product, categories }: { product?: Product; catego
         </Field>
       </fieldset>
 
+      <fieldset>
+        <legend className="mb-2 font-display text-lg font-semibold">Sold as</legend>
+        <input type="hidden" name="saleType" value={saleType} />
+        <div className="grid grid-cols-3 gap-1 rounded-field bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-label="Sold as">
+          {(["both", "retail", "wholesale"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={saleType === t}
+              onClick={() => setSaleType(t)}
+              className={cn(
+                "min-h-11 rounded-[0.5rem] px-1 text-sm font-semibold leading-tight",
+                saleType === t
+                  ? t === "retail"
+                    ? "bg-retail text-white"
+                    : t === "wholesale"
+                      ? "bg-whole text-white"
+                      : "bg-ink text-white"
+                  : "text-muted hover:bg-paper",
+              )}
+            >
+              {SALE_TYPE_LABEL[t]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-sm text-muted">
+          {saleType === "both" && "Shows on both retail and wholesale bills, each with its own price."}
+          {saleType === "retail" && "Only on retail bills and the retail list. There is no wholesale price."}
+          {saleType === "wholesale" && "Only on wholesale bills and the wholesale list. There is no retail price."}
+        </p>
+      </fieldset>
+
       <fieldset className="grid gap-4 rounded-panel border border-line p-4 sm:grid-cols-2">
         <legend className="px-1 font-display text-lg font-semibold">Prices (Rs)</legend>
-        <Field label="Retail price" error={fe.retailPrice}>
-          <Input
-            name="retailPrice"
-            inputMode="decimal"
-            value={retail}
-            onChange={(e) => setRetail(e.target.value)}
-            className="border-retail/50 num"
-            required
-          />
-        </Field>
-        <Field label="Wholesale price" error={fe.wholesalePrice}>
-          <Input
-            name="wholesalePrice"
-            inputMode="decimal"
-            value={whole}
-            onChange={(e) => setWhole(e.target.value)}
-            className="border-whole/50 num"
-            required
-          />
-        </Field>
-        <Field
-          label="Wholesale price from (quantity)"
-          error={fe.wholesaleMinQty}
-          hint="On a retail bill, buying this many or more gets the wholesale price. Leave empty to turn off."
-        >
-          <Input
-            name="wholesaleMinQty"
-            inputMode="decimal"
-            defaultValue={v("wholesaleMinQty", product?.wholesaleMinQty ? String(product.wholesaleMinQty) : "")}
-            className="num"
-          />
-        </Field>
+        {sellsRetail && (
+          <Field label="Retail price" error={fe.retailPrice}>
+            <Input
+              name="retailPrice"
+              inputMode="decimal"
+              value={retail}
+              onChange={(e) => setRetail(e.target.value)}
+              className="border-retail/50 num"
+              required
+            />
+          </Field>
+        )}
+        {sellsWholesale && (
+          <Field label="Wholesale price" error={fe.wholesalePrice}>
+            <Input
+              name="wholesalePrice"
+              inputMode="decimal"
+              value={whole}
+              onChange={(e) => setWhole(e.target.value)}
+              className="border-whole/50 num"
+              required
+            />
+          </Field>
+        )}
+        {saleType === "both" && (
+          <Field
+            label="Wholesale price from (quantity)"
+            error={fe.wholesaleMinQty}
+            hint="On a retail bill, buying this many or more gets the wholesale price. Leave empty to turn off."
+          >
+            <Input
+              name="wholesaleMinQty"
+              inputMode="decimal"
+              defaultValue={v("wholesaleMinQty", product?.wholesaleMinQty ? String(product.wholesaleMinQty) : "")}
+              className="num"
+            />
+          </Field>
+        )}
         <Field label="Cost price (what you pay)" error={fe.costPrice} hint="Used for profit. Never shown to customers.">
           <Input name="costPrice" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} className="num" />
         </Field>
-        {r != null && w != null && (
+        {c != null && c > 0 && ((sellsRetail && r != null) || (sellsWholesale && w != null)) && (
           <p className="text-sm text-muted sm:col-span-2">
-            {w > r && <span className="font-semibold text-warn">Wholesale is higher than retail. </span>}
-            {c != null && c > 0 && (
-              <>
-                Profit per unit: retail {formatMoney(r - c)}, wholesale {formatMoney(w - c)}.
-              </>
+            {saleType === "both" && r != null && w != null && w > r && (
+              <span className="font-semibold text-warn">Wholesale is higher than retail. </span>
             )}
+            Profit per unit:{" "}
+            {[
+              sellsRetail && r != null && `retail ${formatMoney(r - c)}`,
+              sellsWholesale && w != null && `wholesale ${formatMoney(w - c)}`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            .
           </p>
         )}
       </fieldset>

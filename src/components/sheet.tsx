@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -21,19 +21,24 @@ export function Sheet({
 }) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  // Always calls the latest onClose without making the effect below re-run
+  const onEscape = useEffectEvent(() => onClose());
 
+  // Runs only when the sheet opens or closes. It must not re-run on every
+  // render, or it would pull focus out of the input the user is typing in.
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onEscape();
     window.addEventListener("keydown", onKey);
-    panel.current?.focus();
+    // Focus the sheet for keyboard users, unless an input inside already took focus (autoFocus)
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

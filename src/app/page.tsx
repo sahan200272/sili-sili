@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { SHOP } from "@/config/shop";
 import { BagMark } from "@/components/brand";
@@ -18,6 +18,7 @@ export default async function PublicPage() {
       id: p.id,
       name: p.name,
       unit: p.unit,
+      saleType: p.saleType,
       retailPrice: p.retailPrice,
       wholesalePrice: p.wholesalePrice,
       wholesaleMinQty: p.wholesaleMinQty,
@@ -29,13 +30,20 @@ export default async function PublicPage() {
     .from(p)
     .leftJoin(schema.categories, eq(schema.categories.id, p.categoryId))
     .where(and(eq(p.isActive, true), eq(p.isPublic, true)))
-    .orderBy(asc(schema.categories.sortOrder), asc(schema.categories.name), asc(p.name));
+    // Products without a category go last, under "Other items"
+    .orderBy(
+      sql`${schema.categories.id} is null`,
+      asc(schema.categories.sortOrder),
+      asc(schema.categories.name),
+      asc(p.name),
+    );
 
   // Only what customers should see: no stock counts, no cost prices
   const items: PublicItem[] = rows.map((r) => ({
     id: r.id,
     name: r.name,
     unit: r.unit,
+    saleType: r.saleType,
     retailPrice: r.retailPrice,
     wholesalePrice: r.wholesalePrice,
     wholesaleMinQty: r.wholesaleMinQty,

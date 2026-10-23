@@ -64,6 +64,11 @@ export const products = sqliteTable(
       onDelete: "set null",
     }),
     unit: text("unit").notNull().default("piece"),
+    // How the product is sold. For "retail" only the retail price is used,
+    // for "wholesale" only the wholesale price. The unused price column holds a copy.
+    saleType: text("sale_type", { enum: ["both", "retail", "wholesale"] })
+      .notNull()
+      .default("both"),
     retailPrice: integer("retail_price").notNull(), // cents
     wholesalePrice: integer("wholesale_price").notNull(), // cents
     // Retail bills switch to wholesale price automatically from this qty. 0 = never.

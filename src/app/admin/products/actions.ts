@@ -6,6 +6,7 @@ import { getDb, schema } from "@/db";
 import { requireOwner } from "@/lib/auth";
 import { newId } from "@/lib/id";
 import { parseMoney, parseQty } from "@/lib/money";
+import type { SaleType } from "@/lib/pricing";
 import { echo, type FormEcho } from "@/lib/form";
 
 export type ProductState = FormEcho & { error?: string; fieldErrors?: Record<string, string>; ok?: string };
@@ -42,13 +43,24 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
   if (!name) errors.name = "Enter a product name.";
 
   const unit = str(form, "unit") || "piece";
-  const retailPrice = parseMoney(str(form, "retailPrice"));
-  if (retailPrice == null || retailPrice < 0) errors.retailPrice = "Enter the retail price.";
-  const wholesalePrice = parseMoney(str(form, "wholesalePrice"));
-  if (wholesalePrice == null || wholesalePrice < 0) errors.wholesalePrice = "Enter the wholesale price.";
+  const rawType = str(form, "saleType");
+  const saleType: SaleType = rawType === "retail" || rawType === "wholesale" ? rawType : "both";
+  const sellsRetail = saleType !== "wholesale";
+  const sellsWholesale = saleType !== "retail";
+
+  // Only the price(s) the product is sold at are required
+  let retailPrice = sellsRetail ? parseMoney(str(form, "retailPrice")) : null;
+  if (sellsRetail && (retailPrice == null || retailPrice < 0)) errors.retailPrice = "Enter the retail price.";
+  let wholesalePrice = sellsWholesale ? parseMoney(str(form, "wholesalePrice")) : null;
+  if (sellsWholesale && (wholesalePrice == null || wholesalePrice < 0))
+    errors.wholesalePrice = "Enter the wholesale price.";
+  // The unused price keeps a copy so older screens and reports never see an empty price
+  if (!sellsWholesale) wholesalePrice = retailPrice;
+  if (!sellsRetail) retailPrice = wholesalePrice;
   const costPrice = str(form, "costPrice") === "" ? 0 : parseMoney(str(form, "costPrice"));
   if (costPrice == null || costPrice < 0) errors.costPrice = "Enter a valid cost price, or leave it empty.";
-  const wholesaleMinQty = str(form, "wholesaleMinQty") === "" ? 0 : parseQty(str(form, "wholesaleMinQty"));
+  const wholesaleMinQty =
+    saleType !== "both" || str(form, "wholesaleMinQty") === "" ? 0 : parseQty(str(form, "wholesaleMinQty"));
   if (wholesaleMinQty == null || wholesaleMinQty < 0) errors.wholesaleMinQty = "Enter a quantity, or leave it empty.";
   const lowStockLevel = str(form, "lowStockLevel") === "" ? 0 : parseQty(str(form, "lowStockLevel"));
   if (lowStockLevel == null || lowStockLevel < 0) errors.lowStockLevel = "Enter a quantity, or leave it empty.";
@@ -75,6 +87,7 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
     name,
     unit,
     categoryId,
+    saleType,
     retailPrice: retailPrice!,
     wholesalePrice: wholesalePrice!,
     costPrice: costPrice!,

@@ -20,6 +20,10 @@ INSERT INTO products (id, name, category_id, unit, retail_price, wholesale_price
   ('p10', 'Rice packet bag 5 kg', 'cat-food', 'bundle', 95000, 86000, 5, 78000, 40, 10),
   ('p11', 'Ice packet bag small', 'cat-food', 'packet', 15000, 12500, 20, 10000, 3, 10);
 
+-- A few products sold only one way, to try the Retail / Wholesale tabs
+UPDATE products SET sale_type = 'retail', wholesale_price = retail_price, wholesale_min_qty = 0 WHERE id IN ('p11');
+UPDATE products SET sale_type = 'wholesale', retail_price = wholesale_price, wholesale_min_qty = 0 WHERE id IN ('p04', 'p10');
+
 INSERT INTO customers (id, name, phone, shop_name, type) VALUES
   ('c01', 'Nimal Perera', '0771234567', 'Perera Stores', 'wholesale'),
   ('c02', 'Kamala', '0719876543', NULL, 'retail');

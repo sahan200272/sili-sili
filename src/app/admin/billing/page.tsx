@@ -19,6 +19,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/admin/bi
         name: p.name,
         unit: p.unit,
         category: schema.categories.name,
+        saleType: p.saleType,
         retailPrice: p.retailPrice,
         wholesalePrice: p.wholesalePrice,
         wholesaleMinQty: p.wholesaleMinQty,

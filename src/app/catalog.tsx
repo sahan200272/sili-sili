@@ -10,6 +10,7 @@ export type PublicItem = {
   id: string;
   name: string;
   unit: string;
+  saleType: "both" | "retail" | "wholesale";
   retailPrice: number;
   wholesalePrice: number;
   wholesaleMinQty: number;
@@ -21,6 +22,7 @@ export function Catalog({ items }: { items: PublicItem[] }) {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [type, setType] = useState<"all" | "retail" | "wholesale">("all");
   const q = useDeferredValue(query.trim().toLowerCase());
 
   const categories = useMemo(() => [...new Set(items.map((i) => i.category))], [items]);
@@ -29,6 +31,7 @@ export function Catalog({ items }: { items: PublicItem[] }) {
     const words = q.split(/\s+/).filter(Boolean);
     const filtered = items.filter(
       (i) =>
+        (type === "all" || i.saleType === "both" || i.saleType === type) &&
         (!cat || i.category === cat) &&
         (!inStockOnly || i.status !== "out") &&
         words.every((w) => i.name.toLowerCase().includes(w) || i.category.toLowerCase().includes(w)),
@@ -36,7 +39,7 @@ export function Catalog({ items }: { items: PublicItem[] }) {
     const map = new Map<string, PublicItem[]>();
     for (const i of filtered) map.set(i.category, [...(map.get(i.category) ?? []), i]);
     return [...map.entries()];
-  }, [items, q, cat, inStockOnly]);
+  }, [items, q, cat, inStockOnly, type]);
 
   if (items.length === 0) {
     return <p className="py-12 text-center text-muted">The product list will appear here soon.</p>;
@@ -45,6 +48,39 @@ export function Catalog({ items }: { items: PublicItem[] }) {
   return (
     <>
       <div className="sticky top-0 z-10 -mx-4 bg-paper/95 px-4 pb-3 pt-4 backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="mb-3 grid grid-cols-3 gap-1 rounded-panel bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-label="Show prices for">
+          {(
+            [
+              ["all", "All"],
+              ["retail", "Retail"],
+              ["wholesale", "Wholesale"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={type === k}
+              onClick={() => setType(k)}
+              className={cn(
+                "min-h-11 rounded-[0.75rem] font-display font-bold",
+                type === k
+                  ? k === "retail"
+                    ? "bg-retail text-white"
+                    : k === "wholesale"
+                      ? "bg-whole text-white"
+                      : "bg-ink text-white"
+                  : k === "retail"
+                    ? "text-retail-deep"
+                    : k === "wholesale"
+                      ? "text-whole-deep"
+                      : "text-ink",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -66,15 +102,7 @@ export function Catalog({ items }: { items: PublicItem[] }) {
             </Chip>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="flex gap-4">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm bg-retail" aria-hidden /> Retail
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm bg-whole" aria-hidden /> Wholesale
-            </span>
-          </span>
+        <div className="mt-3 flex justify-end text-sm">
           <label className="flex items-center gap-2 font-semibold">
             <input
               type="checkbox"
@@ -88,7 +116,9 @@ export function Catalog({ items }: { items: PublicItem[] }) {
       </div>
 
       {groups.length === 0 ? (
-        <p className="py-12 text-center text-muted">Nothing matches “{query}”. Try a shorter word.</p>
+        <p className="py-12 text-center text-muted">
+          {query ? `Nothing matches “${query}”. Try a shorter word.` : "No products here yet."}
+        </p>
       ) : (
         groups.map(([category, list]) => (
           <section key={category} className="mt-6">
@@ -103,17 +133,24 @@ export function Catalog({ items }: { items: PublicItem[] }) {
                     </div>
                     <StockBadge status={i.status} />
                   </div>
-                  <dl className="num mt-2 grid grid-cols-2 gap-2">
-                    <div className="rounded-field bg-retail-soft px-3 py-2">
-                      <dt className="text-xs font-semibold text-retail-deep">Retail</dt>
-                      <dd className="font-display text-lg font-bold text-retail-deep">{formatMoney(i.retailPrice)}</dd>
-                    </div>
-                    <div className="rounded-field bg-whole-soft px-3 py-2">
-                      <dt className="text-xs font-semibold text-whole-deep">
-                        Wholesale{i.wholesaleMinQty > 0 && `, ${formatQty(i.wholesaleMinQty)}+ ${i.unit}`}
-                      </dt>
-                      <dd className="font-display text-lg font-bold text-whole-deep">{formatMoney(i.wholesalePrice)}</dd>
-                    </div>
+                  <dl className="num mt-2 flex gap-2">
+                    {i.saleType !== "wholesale" && type !== "wholesale" && (
+                      <div className="flex-1 rounded-field bg-retail-soft px-3 py-2">
+                        <dt className="text-xs font-semibold text-retail-deep">
+                          {i.saleType === "retail" ? "Retail only" : "Retail"}
+                        </dt>
+                        <dd className="font-display text-lg font-bold text-retail-deep">{formatMoney(i.retailPrice)}</dd>
+                      </div>
+                    )}
+                    {i.saleType !== "retail" && type !== "retail" && (
+                      <div className="flex-1 rounded-field bg-whole-soft px-3 py-2">
+                        <dt className="text-xs font-semibold text-whole-deep">
+                          {i.saleType === "wholesale" ? "Wholesale only" : "Wholesale"}
+                          {i.saleType === "both" && i.wholesaleMinQty > 0 && `, ${formatQty(i.wholesaleMinQty)}+ ${i.unit}`}
+                        </dt>
+                        <dd className="font-display text-lg font-bold text-whole-deep">{formatMoney(i.wholesalePrice)}</dd>
+                      </div>
+                    )}
                   </dl>
                 </li>
               ))}

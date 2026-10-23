@@ -62,11 +62,12 @@ export async function GET(req: Request) {
       .leftJoin(schema.categories, eq(schema.categories.id, schema.products.categoryId))
       .orderBy(asc(schema.products.name));
     const body = toCsv([
-      ["Product", "Category", "Unit", "Retail price", "Wholesale price", "Wholesale from qty", "Cost price", "Stock", "Low stock level", "Public", "Active"],
+      ["Product", "Category", "Unit", "Sold as", "Retail price", "Wholesale price", "Wholesale from qty", "Cost price", "Stock", "Low stock level", "Public", "Active"],
       ...rows.map(({ p, cat }) => [
         p.name,
         cat ?? "",
         p.unit,
+        p.saleType === "both" ? "retail and wholesale" : `${p.saleType} only`,
         rs(p.retailPrice),
         rs(p.wholesalePrice),
         p.wholesaleMinQty,

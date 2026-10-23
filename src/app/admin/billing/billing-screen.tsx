@@ -1,0 +1,533 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Minus, Plus, Search, Trash2, User } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { formatMoney, formatQty, lineTotal, parseMoney, parseQty, centsToInput } from "@/lib/money";
+import { PRICE_LABEL, resolvePrice, qualifiesForWholesale, type BillMode } from "@/lib/pricing";
+import { inputClass } from "@/components/ui";
+import { Sheet } from "@/components/sheet";
+import { getCustomerPrices } from "../customers/actions";
+import { CustomerPicker } from "./customer-picker";
+import { Checkout } from "./checkout";
+import type { BillCustomer, BillProduct, Line } from "./types";
+
+const DRAFT_KEY = "sili-bill-draft";
+
+type Draft = { mode: BillMode; customerId: string | null; lines: Line[] };
+
+export function BillingScreen({
+  products,
+  customers: initialCustomers,
+  initialCustomerId,
+}: {
+  products: BillProduct[];
+  customers: BillCustomer[];
+  initialCustomerId?: string;
+}) {
+  const [mode, setMode] = useState<BillMode>("retail");
+  const [customers, setCustomers] = useState(initialCustomers);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [special, setSpecial] = useState<Record<string, number>>({});
+  const [lines, setLines] = useState<Line[]>([]);
+  const [query, setQuery] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const restored = useRef(false);
+
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const customer = customers.find((c) => c.id === customerId) ?? null;
+
+  const pickCustomer = useCallback(async (c: BillCustomer | null) => {
+    setCustomerId(c?.id ?? null);
+    setSpecial({});
+    if (c) {
+      setMode(c.type);
+      setSpecial(await getCustomerPrices(c.id));
+    }
+  }, []);
+
+  // Restore an unfinished bill (e.g. the page was refreshed), or preselect a customer from the URL
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    let draft: Draft | null = null;
+    try {
+      draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null");
+    } catch {}
+    const wanted = initialCustomerId ?? draft?.customerId ?? null;
+    const c = wanted ? initialCustomers.find((x) => x.id === wanted) : undefined;
+    if (draft?.lines?.length) {
+      setLines(draft.lines.filter((l) => byId.has(l.productId)));
+      setMode(draft.mode);
+    }
+    if (c) {
+      setCustomerId(c.id);
+      if (!draft?.lines?.length) setMode(c.type);
+      getCustomerPrices(c.id).then(setSpecial);
+    }
+  }, [byId, initialCustomerId, initialCustomers]);
+
+  useEffect(() => {
+    if (!restored.current) return;
+    try {
+      if (lines.length) sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ mode, customerId, lines } satisfies Draft));
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  }, [mode, customerId, lines]);
+
+  const priced = useMemo(
+    () =>
+      lines.map((l) => {
+        const p = byId.get(l.productId)!;
+        const r = resolvePrice(p, l, mode, special[p.id]);
+        return { line: l, product: p, ...r, total: lineTotal(l.qty, r.price) };
+      }),
+    [lines, byId, mode, special],
+  );
+  const subtotal = priced.reduce((s, x) => s + x.total, 0);
+
+  const results = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = words.length
+      ? products.filter((p) => words.every((w) => p.name.toLowerCase().includes(w) || p.category?.toLowerCase().includes(w)))
+      : products;
+    return list.slice(0, 40);
+  }, [products, query]);
+
+  const qtyIn = (id: string) => lines.find((l) => l.productId === id)?.qty ?? 0;
+
+  function add(p: BillProduct) {
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.productId === p.id);
+      if (i === -1)
+        return [...ls, { productId: p.id, qty: 1, qtyText: "1", override: null, autoOff: false, saveSpecial: false }];
+      const next = [...ls];
+      const q = Math.round((next[i].qty + 1) * 1000) / 1000;
+      next[i] = { ...next[i], qty: q, qtyText: formatQty(q) };
+      return next;
+    });
+  }
+
+  function update(id: string, patch: Partial<Line>) {
+    setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, ...patch } : l)));
+  }
+
+  function step(id: string, d: number) {
+    const l = lines.find((x) => x.productId === id);
+    if (!l) return;
+    const q = Math.round((l.qty + d) * 1000) / 1000;
+    if (q <= 0) return remove(id);
+    update(id, { qty: q, qtyText: formatQty(q) });
+  }
+
+  function remove(id: string) {
+    setLines((ls) => ls.filter((l) => l.productId !== id));
+  }
+
+  function reset() {
+    setLines([]);
+    setCustomerId(null);
+    setSpecial({});
+    setMode("retail");
+    setQuery("");
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  }
+
+  const editingLine = priced.find((x) => x.line.productId === editing);
+
+  return (
+    <div className={cn(mode === "retail" ? "mode-retail" : "mode-wholesale")}>
+      {/* Mode switch: the one thing the cashier must never get wrong */}
+      <div
+        role="radiogroup"
+        aria-label="Price type"
+        className="grid grid-cols-2 gap-1 rounded-panel bg-(--m-soft) p-1 transition-colors"
+      >
+        {(["retail", "wholesale"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            onClick={() => setMode(m)}
+            className={cn(
+              "min-h-14 rounded-[0.75rem] font-display text-lg font-bold transition-colors",
+              mode === m ? "bg-(--m) text-white shadow-sm" : "text-(--m-deep) hover:bg-white/60",
+            )}
+          >
+            {m === "retail" ? "Retail" : "Wholesale"}
+          </button>
+        ))}
+      </div>
+
+      {/* Customer */}
+      <button
+        type="button"
+        onClick={() => setPickerOpen(true)}
+        className="mt-3 flex w-full items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 text-left hover:border-line-strong"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-(--m-soft) text-(--m-deep)">
+          <User className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{customer ? customer.name : "Walk-in customer"}</span>
+          <span className="block text-sm text-muted">
+            {customer
+              ? customer.balance > 0
+                ? `Owes ${formatMoney(customer.balance)}`
+                : Object.keys(special).length
+                  ? `${Object.keys(special).length} special ${Object.keys(special).length === 1 ? "price" : "prices"}`
+                  : customer.phone || "No credit due"
+              : "Tap to choose a customer for credit or special prices"}
+          </span>
+        </span>
+        <ChevronRight className="size-5 text-muted" aria-hidden />
+      </button>
+
+      <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-start">
+        {/* Products */}
+        <section aria-label="Products">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search product to add"
+              aria-label="Search product to add"
+              className={cn(inputClass, "min-h-12 pl-10 text-lg focus:border-(--m) focus:ring-(--m)/25")}
+            />
+          </div>
+          {products.length === 0 ? (
+            <p className="mt-4 text-muted">No products yet. Add products first.</p>
+          ) : (
+            <ul className="mt-2 max-h-[22rem] divide-y divide-line overflow-y-auto rounded-panel border border-line bg-surface lg:max-h-[calc(100dvh-16rem)]">
+              {results.map((p) => {
+                const inBill = qtyIn(p.id);
+                const sp = special[p.id];
+                const price = sp ?? (mode === "wholesale" ? p.wholesalePrice : p.retailPrice);
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => add(p)}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper active:bg-(--m-soft)"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold leading-snug">{p.name}</span>
+                        <span className={cn("num block text-sm", p.stock <= 0 ? "text-bad" : "text-muted")}>
+                          {p.stock <= 0 ? "Out of stock" : `${formatQty(p.stock)} ${p.unit} left`}
+                        </span>
+                      </span>
+                      <span className="num shrink-0 text-right">
+                        <span className="block font-semibold text-(--m-deep)">{formatMoney(price)}</span>
+                        {sp != null && <span className="block text-xs font-semibold text-warn">Special</span>}
+                      </span>
+                      <span
+                        className={cn(
+                          "num grid size-9 shrink-0 place-items-center rounded-full font-bold",
+                          inBill ? "bg-(--m) text-white" : "bg-(--m-soft) text-(--m-deep)",
+                        )}
+                        aria-label={inBill ? `${formatQty(inBill)} in bill, add one more` : "Add"}
+                      >
+                        {inBill ? formatQty(inBill) : <Plus className="size-5" aria-hidden />}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {results.length === 0 && <li className="px-3 py-6 text-center text-muted">No product matches “{query}”.</li>}
+            </ul>
+          )}
+        </section>
+
+        {/* The bill */}
+        <section aria-label="Bill" className="lg:sticky lg:top-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold">
+              Bill <span className="font-sans text-base font-normal text-muted">({lines.length} {lines.length === 1 ? "item" : "items"})</span>
+            </h2>
+            {lines.length > 0 && (
+              <button
+                type="button"
+                onClick={() => confirm("Clear this bill?") && reset()}
+                className="text-sm font-semibold text-muted hover:text-bad"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {lines.length === 0 ? (
+            <p className="mt-2 rounded-panel border border-dashed border-line-strong px-4 py-8 text-center text-muted">
+              Tap a product to add it.
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line rounded-panel border border-line bg-surface">
+              {priced.map(({ line, product: p, price, type, auto, total }) => {
+                const over = line.qty > p.stock;
+                const canAuto = mode === "retail" && line.override == null && special[p.id] == null && qualifiesForWholesale(p, line.qty);
+                return (
+                  <li key={p.id} className="px-3 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold leading-snug">{p.name}</p>
+                      <button
+                        type="button"
+                        onClick={() => remove(p.id)}
+                        className="-mr-1 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-bad-soft hover:text-bad"
+                        aria-label={`Remove ${p.name}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="flex items-center rounded-field border border-line-strong">
+                        <button
+                          type="button"
+                          onClick={() => step(p.id, -1)}
+                          className="grid size-10 place-items-center"
+                          aria-label="One less"
+                        >
+                          <Minus className="size-4" aria-hidden />
+                        </button>
+                        <input
+                          value={line.qtyText}
+                          inputMode="decimal"
+                          aria-label={`Quantity of ${p.name}`}
+                          onChange={(e) => {
+                            const t = e.target.value;
+                            const q = parseQty(t);
+                            update(p.id, { qtyText: t, ...(q != null && q > 0 && { qty: q }) });
+                          }}
+                          onBlur={() => update(p.id, { qtyText: formatQty(line.qty) })}
+                          className="num h-10 w-14 border-x border-line-strong text-center font-semibold focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => step(p.id, 1)}
+                          className="grid size-10 place-items-center"
+                          aria-label="One more"
+                        >
+                          <Plus className="size-4" aria-hidden />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(p.id)}
+                        className="num min-w-0 flex-1 rounded-field px-2 py-1 text-left hover:bg-paper"
+                        aria-label={`Change price of ${p.name}`}
+                      >
+                        <span className="block text-sm text-muted">
+                          × {formatMoney(price)} <span className="text-xs">/{p.unit}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-block rounded px-1.5 text-xs font-semibold",
+                            type === "retail" && "bg-retail-soft text-retail-deep",
+                            type === "wholesale" && "bg-whole-soft text-whole-deep",
+                            (type === "special" || type === "custom") && "bg-warn-soft text-warn",
+                          )}
+                        >
+                          {PRICE_LABEL[type]}
+                          {auto && ` (${formatQty(p.wholesaleMinQty)}+)`}
+                        </span>
+                      </button>
+                      <span className="num shrink-0 text-right font-display text-lg font-bold">{formatMoney(total)}</span>
+                    </div>
+                    {over && (
+                      <p className="mt-1.5 text-sm font-semibold text-warn">
+                        Only {formatQty(Math.max(p.stock, 0))} {p.unit} in stock
+                      </p>
+                    )}
+                    {line.autoOff && mode === "retail" && qualifiesForWholesale(p, line.qty) && line.override == null && (
+                      <button
+                        type="button"
+                        onClick={() => update(p.id, { autoOff: false })}
+                        className="mt-1 text-sm font-semibold text-whole hover:underline"
+                      >
+                        Use wholesale price ({formatMoney(p.wholesalePrice)})
+                      </button>
+                    )}
+                    {canAuto && auto && (
+                      <button
+                        type="button"
+                        onClick={() => update(p.id, { autoOff: true })}
+                        className="mt-1 text-sm font-semibold text-muted hover:underline"
+                      >
+                        Charge retail price instead
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {/* Total bar: fixed above the tab bar on phones, part of the column on desktop */}
+          <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface px-4 py-3 lg:static lg:mt-4 lg:rounded-panel lg:border">
+            <div className="mx-auto flex max-w-5xl items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-muted">Total</p>
+                <p className="num font-display text-2xl font-extrabold leading-none text-(--m-deep)">{formatMoney(subtotal)}</p>
+              </div>
+              <button
+                type="button"
+                disabled={lines.length === 0}
+                onClick={() => setCheckoutOpen(true)}
+                className="min-h-12 rounded-field bg-(--m) px-6 font-bold text-white transition-colors hover:bg-(--m-deep) disabled:opacity-40"
+              >
+                Checkout
+              </button>
+            </div>
+          </div>
+          {/* Room so the fixed bar never covers the last line on phones */}
+          <div className="h-20 lg:hidden" aria-hidden />
+        </section>
+      </div>
+
+      <CustomerPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        customers={customers}
+        onPick={pickCustomer}
+        onAdded={(c) => {
+          setCustomers((cs) => [...cs, c].sort((a, b) => a.name.localeCompare(b.name)));
+          pickCustomer(c);
+        }}
+      />
+
+      {editingLine && (
+        <PriceEditor
+          key={editingLine.line.productId}
+          product={editingLine.product}
+          line={editingLine.line}
+          current={editingLine.price}
+          mode={mode}
+          special={special[editingLine.product.id]}
+          customer={customer}
+          onClose={() => setEditing(null)}
+          onSave={(patch) => {
+            update(editingLine.line.productId, patch);
+            setEditing(null);
+          }}
+        />
+      )}
+
+      <Checkout
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        mode={mode}
+        customer={customer}
+        lines={priced.map(({ line, product, price, type, total }) => ({ line, product, price, type, total }))}
+        subtotal={subtotal}
+        onDone={(balanceChange) => {
+          if (customer && balanceChange) {
+            setCustomers((cs) => cs.map((c) => (c.id === customer.id ? { ...c, balance: c.balance + balanceChange } : c)));
+          }
+        }}
+        onNewBill={() => {
+          setCheckoutOpen(false);
+          reset();
+        }}
+      />
+    </div>
+  );
+}
+
+function PriceEditor({
+  product,
+  line,
+  current,
+  mode,
+  special,
+  customer,
+  onClose,
+  onSave,
+}: {
+  product: BillProduct;
+  line: Line;
+  current: number;
+  mode: BillMode;
+  special?: number;
+  customer: BillCustomer | null;
+  onClose: () => void;
+  onSave: (patch: Partial<Line>) => void;
+}) {
+  const [text, setText] = useState(centsToInput(current));
+  const [save, setSave] = useState(line.saveSpecial);
+  const cents = parseMoney(text);
+  const valid = cents != null && cents >= 0;
+  const standard = resolvePrice(product, { ...line, override: null }, mode, special).price;
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Change price"
+      footer={
+        <div className="flex gap-2">
+          {line.override != null && (
+            <button
+              type="button"
+              onClick={() => onSave({ override: null, saveSpecial: false })}
+              className="min-h-12 flex-1 rounded-field border border-line-strong font-semibold"
+            >
+              Reset to {formatMoney(standard)}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!valid}
+            onClick={() => valid && onSave({ override: cents === standard && !save ? null : cents, saveSpecial: save })}
+            className="min-h-12 flex-1 rounded-field bg-(--m) font-bold text-white disabled:opacity-40"
+          >
+            Use this price
+          </button>
+        </div>
+      }
+    >
+      <div className={cn(mode === "retail" ? "mode-retail" : "mode-wholesale")}>
+        <p className="font-semibold">{product.name}</p>
+        <dl className="num mt-2 grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-field bg-retail-soft px-3 py-2 text-retail-deep">
+            <dt>Retail</dt>
+            <dd className="font-bold">{formatMoney(product.retailPrice)}</dd>
+          </div>
+          <div className="rounded-field bg-whole-soft px-3 py-2 text-whole-deep">
+            <dt>Wholesale</dt>
+            <dd className="font-bold">{formatMoney(product.wholesalePrice)}</dd>
+          </div>
+          {special != null && (
+            <div className="col-span-2 rounded-field bg-warn-soft px-3 py-2 text-warn">
+              <dt>{customer?.name}&apos;s special price</dt>
+              <dd className="font-bold">{formatMoney(special)}</dd>
+            </div>
+          )}
+        </dl>
+        <label className="mt-4 block">
+          <span className="mb-1 block text-sm font-semibold">Price per {product.unit} on this bill (Rs)</span>
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            inputMode="decimal"
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            className={cn(inputClass, "num min-h-14 font-display text-2xl font-bold")}
+          />
+        </label>
+        {customer && (
+          <label className="mt-4 flex items-start gap-3">
+            <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} className="mt-1 size-5 accent-retail" />
+            <span>
+              <span className="block font-semibold">Always give {customer.name} this price</span>
+              <span className="block text-sm text-muted">Saved when the bill is saved. Change it later on their page.</span>
+            </span>
+          </label>
+        )}
+      </div>
+    </Sheet>
+  );
+}

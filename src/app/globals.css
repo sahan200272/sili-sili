@@ -1,26 +1,130 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/600.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+
+/*
+ * Sili Sili design tokens
+ * paper   cool off-white, like clear polythene on a white counter
+ * ink     text
+ * retail  teal — every retail price and the retail billing mode
+ * whole   indigo — every wholesale price and the wholesale billing mode
+ */
+@theme {
+  --color-paper: #eef3f1;
+  --color-surface: #ffffff;
+  --color-ink: #16211e;
+  --color-muted: #5b6b66;
+  --color-line: #d3ddd9;
+  --color-line-strong: #b4c3bd;
+
+  --color-retail: #0b7a6e;
+  --color-retail-soft: #dcefeb;
+  --color-retail-deep: #075a51;
+
+  --color-whole: #4038a8;
+  --color-whole-soft: #e4e3f6;
+  --color-whole-deep: #2d2780;
+
+  --color-ok: #1e7f45;
+  --color-ok-soft: #dcf0e3;
+  --color-warn: #a65f00;
+  --color-warn-soft: #fbecd2;
+  --color-bad: #b42318;
+  --color-bad-soft: #f9e0dd;
+
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-field: 0.625rem;
+  --radius-panel: 1rem;
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* Prices and quantities line up in columns */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--color-retail) 60%, white);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+/* Hide number spinners; we use our own +/- buttons */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Bottom nav respects the iPhone home bar */
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Billing mode tint: everything that uses --m changes with the mode switch */
+.mode-retail {
+  --m: var(--color-retail);
+  --m-soft: var(--color-retail-soft);
+  --m-deep: var(--color-retail-deep);
+}
+.mode-wholesale {
+  --m: var(--color-whole);
+  --m-soft: var(--color-whole-soft);
+  --m-deep: var(--color-whole-deep);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+.sheet-enter {
+  animation: sheet-up 180ms ease-out;
 }

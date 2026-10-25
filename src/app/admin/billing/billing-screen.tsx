@@ -1,12 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Minus, Plus, Search, Trash2, User } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Minus, Plus, ScanBarcode, Search, Trash2, User } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatQty, lineTotal, parseMoney, parseQty, centsToInput } from "@/lib/money";
 import { PRICE_LABEL, SALE_TYPE_LABEL, resolvePrice, qualifiesForWholesale, soldAs, type BillMode } from "@/lib/pricing";
 import { inputClass } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
 import { getCustomerPrices } from "../customers/actions";
+import { linkBarcode } from "../products/actions";
+import { cleanBarcode } from "@/lib/barcode";
+import { beep, useBarcodeScanner, type Scan } from "@/lib/use-barcode-scanner";
 import { CustomerPicker } from "./customer-picker";
 import { Checkout } from "./checkout";
 import type { BillCustomer, BillProduct, Line } from "./types";
@@ -15,15 +19,24 @@ const DRAFT_KEY = "sili-bill-draft";
 
 type Draft = { mode: BillMode; customerId: string | null; lines: Line[] };
 
+type Toast = { text: string; tone: "ok" | "bad" | "note"; key: number };
+
 export function BillingScreen({
-  products,
+  products: initialProducts,
   customers: initialCustomers,
   initialCustomerId,
+  initialScan,
+  canLinkBarcodes,
 }: {
   products: BillProduct[];
   customers: BillCustomer[];
   initialCustomerId?: string;
+  /** A barcode scanned on another page, to add as soon as the screen opens */
+  initialScan?: string;
+  canLinkBarcodes: boolean;
 }) {
+  // Local copy so a barcode linked from this screen works straight away
+  const [products, setProducts] = useState(initialProducts);
   const [mode, setMode] = useState<BillMode>("retail");
   const [customers, setCustomers] = useState(initialCustomers);
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -33,9 +46,23 @@ export function BillingScreen({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   const restored = useRef(false);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const byBarcode = useMemo(
+    () => new Map(products.filter((p) => p.barcode).map((p) => [p.barcode!, p])),
+    [products],
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const say = (text: string, tone: Toast["tone"] = "ok") => setToast({ text, tone, key: Date.now() });
   const customer = customers.find((c) => c.id === customerId) ?? null;
 
   const pickCustomer = useCallback(async (c: BillCustomer | null) => {
@@ -66,7 +93,12 @@ export function BillingScreen({
       if (!draft?.lines?.length) setMode(c.type);
       getCustomerPrices(c.id).then(setSpecial);
     }
-  }, [byId, initialCustomerId, initialCustomers]);
+    if (initialScan) {
+      handleCode(initialScan);
+      // Remove ?scan= so a refresh doesn't add it again
+      window.history.replaceState(null, "", "/admin/billing");
+    }
+  }, [byId, initialCustomerId, initialCustomers, initialScan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!restored.current) return;
@@ -110,6 +142,40 @@ export function BillingScreen({
       return next;
     });
   }
+
+  /** A barcode came in (scanner, or typed in the search box + Enter) */
+  function handleCode(raw: string) {
+    const code = cleanBarcode(raw);
+    const p = code ? byBarcode.get(code) : undefined;
+    if (!code || !p) {
+      beep(false);
+      setUnknownCode(code ?? raw);
+      return;
+    }
+    add(p);
+    beep();
+    const inBill = Math.round(((lines.find((l) => l.productId === p.id)?.qty ?? 0) + 1) * 1000) / 1000;
+    if (!soldAs(p, mode)) {
+      say(`${p.name} added. It is ${SALE_TYPE_LABEL[p.saleType].toLowerCase()}, so it keeps that price.`, "note");
+    } else {
+      say(`${p.name} added${inBill > 1 ? ` (${formatQty(inBill)} in bill)` : ""}`);
+    }
+  }
+
+  function onScan({ code, target, valueBefore }: Scan) {
+    // The scanner typed into whatever box had focus: put that box back as it was
+    if (target === searchInput.current) setQuery(valueBefore ?? "");
+    const qtyFor = target instanceof HTMLInputElement ? target.dataset.qtyFor : undefined;
+    if (qtyFor && valueBefore != null) {
+      const q = parseQty(valueBefore);
+      update(qtyFor, { qtyText: valueBefore, ...(q != null && q > 0 && { qty: q }) });
+    }
+    handleCode(code);
+    return true;
+  }
+
+  // Scanning is paused while a pop-up window is open
+  useBarcodeScanner(onScan, !pickerOpen && !checkoutOpen && !editing && !unknownCode);
 
   function update(id: string, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, ...patch } : l)));
@@ -198,7 +264,23 @@ export function BillingScreen({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search product to add"
+              ref={searchInput}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const code = cleanBarcode(query);
+                if (code && byBarcode.has(code)) {
+                  handleCode(code);
+                  setQuery("");
+                } else if (results.length === 1) {
+                  add(results.at(0)!);
+                  setQuery("");
+                } else if (code && /^\d{6,}$/.test(code)) {
+                  handleCode(code); // looks like a barcode nobody has yet
+                  setQuery("");
+                }
+              }}
+              placeholder="Search or scan a product"
               aria-label="Search product to add"
               className={cn(inputClass, "min-h-12 pl-10 text-lg focus:border-(--m) focus:ring-(--m)/25")}
             />
@@ -316,6 +398,7 @@ export function BillingScreen({
                           value={line.qtyText}
                           inputMode="decimal"
                           aria-label={`Quantity of ${p.name}`}
+                          data-qty-for={p.id}
                           onChange={(e) => {
                             const t = e.target.value;
                             const q = parseQty(t);
@@ -411,6 +494,39 @@ export function BillingScreen({
           <div className="h-20 lg:hidden" aria-hidden />
         </section>
       </div>
+
+      {toast && (
+        <div
+          key={toast.key}
+          role="status"
+          className={cn(
+            "sheet-enter fixed inset-x-4 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-panel px-4 py-3 font-semibold shadow-lg lg:bottom-8",
+            toast.tone === "ok" && "bg-ok text-white",
+            toast.tone === "note" && "bg-(--m-deep) text-white",
+            toast.tone === "bad" && "bg-bad text-white",
+          )}
+        >
+          <ScanBarcode className="size-5 shrink-0" aria-hidden />
+          {toast.text}
+        </div>
+      )}
+
+      {unknownCode && (
+        <UnknownBarcode
+          code={unknownCode}
+          products={products}
+          canLink={canLinkBarcodes}
+          onClose={() => setUnknownCode(null)}
+          onLinked={(p, code) => {
+            const linked = { ...p, barcode: code };
+            setProducts((ps) => ps.map((x) => (x.id === p.id ? linked : x.barcode === code ? { ...x, barcode: null } : x)));
+            add(linked);
+            setUnknownCode(null);
+            beep();
+            say(`Barcode saved on ${p.name}. Added to the bill.`);
+          }}
+        />
+      )}
 
       <CustomerPicker
         open={pickerOpen}
@@ -556,6 +672,123 @@ function PriceEditor({
           </label>
         )}
       </div>
+    </Sheet>
+  );
+}
+
+function UnknownBarcode({
+  code,
+  products,
+  canLink,
+  onClose,
+  onLinked,
+}: {
+  code: string;
+  products: BillProduct[];
+  canLink: boolean;
+  onClose: () => void;
+  onLinked: (p: BillProduct, code: string) => void;
+}) {
+  const [linking, setLinking] = useState(false);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState<string | null>(null);
+
+  // Products without a barcode first: those are the ones still to be linked
+  const list = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return products
+      .filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
+      .sort((a, b) => Number(!!a.barcode) - Number(!!b.barcode) || a.name.localeCompare(b.name))
+      .slice(0, 50);
+  }, [products, q]);
+
+  async function link(p: BillProduct) {
+    if (p.barcode && !confirm(`${p.name} already has barcode ${p.barcode}. Replace it with ${code}?`)) return;
+    setPending(p.id);
+    setError(undefined);
+    const r = await linkBarcode(p.id, code);
+    setPending(null);
+    if (r.error || !r.barcode) return setError(r.error ?? "Couldn't save the barcode. Try again.");
+    onLinked(p, r.barcode);
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={linking ? "Which product is this?" : "Barcode not found"}>
+      {!linking ? (
+        <div className="space-y-4">
+          <p>
+            No product has barcode <span className="num rounded bg-paper px-1.5 py-0.5 font-semibold">{code}</span> yet.
+          </p>
+          {canLink ? (
+            <div className="grid gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setLinking(true)}
+                className="min-h-12 rounded-field bg-(--m) px-4 font-bold text-white hover:bg-(--m-deep)"
+              >
+                Link to a product
+              </button>
+              <Link
+                href={`/admin/products/new?barcode=${encodeURIComponent(code)}&after=billing`}
+                className="grid min-h-12 place-items-center rounded-field border border-line-strong font-semibold hover:bg-paper"
+              >
+                Add as new product
+              </Link>
+              <p className="text-sm text-muted">
+                Link it when the product is already in the list without its barcode. The bill you are making is kept.
+              </p>
+            </div>
+          ) : (
+            <p className="text-muted">Ask the owner to add this barcode to the product.</p>
+          )}
+          <button type="button" onClick={onClose} className="text-sm font-semibold text-muted hover:underline">
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">
+            Pick the product with barcode <span className="num font-semibold text-ink">{code}</span>. Next time, scanning it adds the
+            product straight away.
+          </p>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              autoFocus
+              placeholder="Search products"
+              aria-label="Search products"
+              className={cn(inputClass, "pl-10")}
+            />
+          </div>
+          {error && <p className="rounded-field bg-bad-soft px-3 py-2 text-sm font-semibold text-bad">{error}</p>}
+          <ul className="divide-y divide-line">
+            {list.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => link(p)}
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left hover:bg-paper disabled:opacity-50"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{p.name}</span>
+                    <span className="num block text-sm text-muted">{p.barcode ? `Has barcode ${p.barcode}` : "No barcode yet"}</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold text-(--m-deep)">{pending === p.id ? "Saving…" : "Link"}</span>
+                </button>
+              </li>
+            ))}
+            {list.length === 0 && <li className="py-6 text-center text-muted">No product matches.</li>}
+          </ul>
+          <button type="button" onClick={() => setLinking(false)} className="text-sm font-semibold text-muted hover:underline">
+            ‹ Back
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }

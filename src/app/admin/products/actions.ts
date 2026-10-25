@@ -8,6 +8,7 @@ import { newId } from "@/lib/id";
 import { parseMoney, parseQty } from "@/lib/money";
 import type { SaleType } from "@/lib/pricing";
 import { echo, type FormEcho } from "@/lib/form";
+import { cleanBarcode } from "@/lib/barcode";
 
 export type ProductState = FormEcho & { error?: string; fieldErrors?: Record<string, string>; ok?: string };
 
@@ -64,6 +65,9 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
   if (wholesaleMinQty == null || wholesaleMinQty < 0) errors.wholesaleMinQty = "Enter a quantity, or leave it empty.";
   const lowStockLevel = str(form, "lowStockLevel") === "" ? 0 : parseQty(str(form, "lowStockLevel"));
   if (lowStockLevel == null || lowStockLevel < 0) errors.lowStockLevel = "Enter a quantity, or leave it empty.";
+  const barcodeRaw = str(form, "barcode");
+  const barcode = barcodeRaw === "" ? null : cleanBarcode(barcodeRaw);
+  if (barcodeRaw !== "" && !barcode) errors.barcode = "Scan the barcode again, or type only its letters and numbers.";
   const openingStock = str(form, "stock") === "" ? 0 : parseQty(str(form, "stock"));
   if (!id && (openingStock == null || openingStock < 0)) errors.stock = "Enter the current stock, or leave it empty.";
 
@@ -82,6 +86,16 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
     .limit(1);
   if (dup[0]) return { error: "A product with this name already exists.", fieldErrors: { name: "Name already used." }, ...echo(form) };
 
+  if (barcode) {
+    const owner = await barcodeOwner(barcode, id || undefined);
+    if (owner)
+      return {
+        error: "This barcode is already on another product.",
+        fieldErrors: { barcode: `Already used by ${owner.name}${owner.isActive ? "" : " (archived)"}.` },
+        ...echo(form),
+      };
+  }
+
   const categoryId = await resolveCategory(form);
   const values = {
     name,
@@ -93,6 +107,7 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
     costPrice: costPrice!,
     wholesaleMinQty: wholesaleMinQty!,
     lowStockLevel: lowStockLevel!,
+    barcode,
     isPublic: form.get("isPublic") === "on",
     updatedAt: Date.now(),
   };
@@ -118,7 +133,10 @@ export async function saveProduct(_: ProductState, form: FormData): Promise<Prod
     }
   }
   revalidatePath("/admin/products");
+  revalidatePath("/admin/billing");
   revalidatePath("/");
+  // Added from an unknown scan on the billing screen: go back and put it on the bill
+  if (!id && barcode && str(form, "after") === "billing") redirect(`/admin/billing?scan=${encodeURIComponent(barcode)}`);
   redirect("/admin/products");
 }
 
@@ -161,4 +179,48 @@ export async function correctStock(_: ProductState, form: FormData): Promise<Pro
   revalidatePath("/admin/products");
   revalidatePath("/");
   return { ok: `Stock set to ${counted}.`, key: Date.now() };
+}
+
+async function barcodeOwner(barcode: string, exceptId?: string) {
+  const rows = await getDb()
+    .select({ id: schema.products.id, name: schema.products.name, isActive: schema.products.isActive })
+    .from(schema.products)
+    .where(and(eq(schema.products.barcode, barcode), exceptId ? ne(schema.products.id, exceptId) : undefined))
+    .limit(1);
+  return rows[0];
+}
+
+/** From the billing screen: give an existing product the barcode that was just scanned. */
+export async function linkBarcode(productId: string, rawBarcode: string): Promise<{ error?: string; barcode?: string }> {
+  await requireOwner();
+  const barcode = cleanBarcode(rawBarcode);
+  if (!barcode) return { error: "That barcode can't be read. Scan it again." };
+  const owner = await barcodeOwner(barcode, productId);
+  if (owner)
+    return {
+      error: owner.isActive
+        ? `This barcode is already on ${owner.name}.`
+        : `This barcode is on ${owner.name}, which is archived. Restore it in Products to sell it.`,
+    };
+  await getDb()
+    .update(schema.products)
+    .set({ barcode, updatedAt: Date.now() })
+    .where(eq(schema.products.id, productId));
+  revalidatePath("/admin/products");
+  revalidatePath(`/admin/products/${productId}`);
+  return { barcode };
+}
+
+/**
+ * Delete a product for good. Old bills keep the product's name and prices (their lines
+ * just stop linking to it); its stock history and customer special prices are removed.
+ */
+export async function deleteProduct(id: string) {
+  await requireOwner();
+  await getDb().delete(schema.products).where(eq(schema.products.id, id));
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/billing");
+  revalidatePath("/admin");
+  revalidatePath("/");
+  redirect("/admin/products");
 }

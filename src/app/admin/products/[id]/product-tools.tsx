@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useTransition } from "react";
-import { correctStock, setArchived, type ProductState } from "../actions";
+import { correctStock, deleteProduct, setArchived, type ProductState } from "../actions";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 
@@ -33,6 +33,26 @@ export function ArchiveButton({ id, archived }: { id: string; archived: boolean 
       }}
     >
       {archived ? "Restore product" : "Archive"}
+    </Button>
+  );
+}
+
+export function DeleteProduct({ id, name, billLines }: { id: string; name: string; billLines: number }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="danger"
+      className="mt-3"
+      disabled={pending}
+      onClick={() => {
+        const msg =
+          billLines > 0
+            ? `Delete ${name}? It is on ${billLines} old bill line(s); those bills keep its name and price. Its stock history and special prices are removed. This can't be undone.`
+            : `Delete ${name}? Its stock history and special prices are removed. This can't be undone.`;
+        if (confirm(msg)) start(() => deleteProduct(id));
+      }}
+    >
+      {pending ? "Deleting…" : `Delete ${name}`}
     </Button>
   );
 }

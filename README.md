@@ -33,6 +33,15 @@ For each item, the first rule that applies wins:
 
 The same rule runs in the browser and again on the server when the bill is saved (`src/lib/pricing.ts`).
 
+### Barcode scanner
+
+A USB (or Bluetooth "keyboard mode") scanner types the code fast and presses Enter; the app tells that apart from normal typing (`src/lib/use-barcode-scanner.ts`).
+
+- New bill: a scan adds the product (again = one more). Scanning on any other shop page opens New bill with the product.
+- Unknown barcode: **Link to a product** saves it on an existing product; **Add as new product** opens the form with the barcode filled in, then returns to the bill.
+- Product form: scan to fill the **Barcode** field. Products list: scan to find a product. Stock in: scan to pick the product.
+- No two products can share a barcode.
+
 ### Tech
 
 Next.js 16 (App Router) + TypeScript, Tailwind CSS 4, Drizzle ORM, Cloudflare D1 (SQLite), deployed with OpenNext to Cloudflare Workers. Login uses PBKDF2 password hashing and server-side sessions; no third-party auth service.

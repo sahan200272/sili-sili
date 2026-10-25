@@ -4,6 +4,7 @@ export type BillProduct = {
   unit: string;
   category: string | null;
   saleType: "both" | "retail" | "wholesale";
+  barcode: string | null;
   retailPrice: number;
   wholesalePrice: number;
   wholesaleMinQty: number;

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { requireOwner } from "@/lib/auth";
 import { getDb, schema } from "@/db";
 import { PageHeader, Panel, StockBadge } from "@/components/ui";
@@ -8,7 +8,7 @@ import { formatMoney, formatQty } from "@/lib/money";
 import { formatDateTime } from "@/lib/time";
 import { stockStatus } from "@/lib/stock";
 import { ProductForm } from "../product-form";
-import { StockCorrection, ArchiveButton } from "./product-tools";
+import { StockCorrection, ArchiveButton, DeleteProduct } from "./product-tools";
 
 export const metadata: Metadata = { title: "Edit product" };
 
@@ -16,7 +16,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
   await requireOwner();
   const { id } = await params;
   const db = getDb();
-  const [rows, categories, history] = await Promise.all([
+  const [rows, categories, history, used] = await Promise.all([
     db.select().from(schema.products).where(eq(schema.products.id, id)).limit(1),
     db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder), asc(schema.categories.name)),
     db
@@ -25,7 +25,12 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       .where(eq(schema.stockEntries.productId, id))
       .orderBy(desc(schema.stockEntries.createdAt))
       .limit(15),
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(schema.saleItems)
+      .where(eq(schema.saleItems.productId, id)),
   ]);
+  const billLines = used[0]?.n ?? 0;
   const product = rows[0];
   if (!product) notFound();
 
@@ -77,6 +82,16 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
           </Panel>
         </div>
       </div>
+
+      <section className="mt-10 max-w-xl border-t border-line pt-6">
+        <h2 className="text-lg font-semibold">Delete product</h2>
+        <p className="mt-1 text-sm text-muted">
+          {billLines > 0
+            ? `This product is on ${billLines} old bill line${billLines === 1 ? "" : "s"}. Those bills keep its name and price. If you only want to stop selling it, use Archive instead: it can be restored later.`
+            : "Removes the product for good. If you might sell it again, use Archive instead."}
+        </p>
+        <DeleteProduct id={product.id} name={product.name} billLines={billLines} />
+      </section>
     </>
   );
 }

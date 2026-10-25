@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { ScanBarcode } from "lucide-react";
 import { saveProduct, type ProductState } from "./actions";
 import { Field, Input, Notice, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
@@ -8,8 +9,21 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import type { Category, Product } from "@/db/schema";
 import { SALE_TYPE_LABEL, type SaleType } from "@/lib/pricing";
 import { cn } from "@/lib/cn";
+import { beep, isField, useBarcodeScanner } from "@/lib/use-barcode-scanner";
 
-export function ProductForm({ product, categories }: { product?: Product; categories: Category[] }) {
+export function ProductForm({
+  product,
+  categories,
+  initialBarcode,
+  afterSave,
+}: {
+  product?: Product;
+  categories: Category[];
+  /** Barcode scanned on the billing screen that no product had yet */
+  initialBarcode?: string;
+  /** "billing" = go back to the bill and add this product after saving */
+  afterSave?: "billing";
+}) {
   const [state, action] = useActionState<ProductState, FormData>(saveProduct, {});
   const fe = state.fieldErrors ?? {};
   const v = (k: string, fallback?: string | null) => state.values?.[k] ?? fallback ?? "";
@@ -20,6 +34,17 @@ export function ProductForm({ product, categories }: { product?: Product; catego
   const [saleType, setSaleType] = useState<SaleType>(product?.saleType ?? "both");
   const sellsRetail = saleType !== "wholesale";
   const sellsWholesale = saleType !== "retail";
+  const [barcode, setBarcode] = useState(state.values?.barcode ?? product?.barcode ?? initialBarcode ?? "");
+  const barcodeInput = useRef<HTMLInputElement>(null);
+
+  // Scanning on this page fills the barcode, unless another box is being typed in
+  useBarcodeScanner(({ code, target }) => {
+    if (isField(target) && target !== barcodeInput.current) return false;
+    setBarcode(code);
+    barcodeInput.current?.focus();
+    beep();
+    return true;
+  });
 
   const r = parseMoney(retail);
   const w = parseMoney(whole);
@@ -29,6 +54,7 @@ export function ProductForm({ product, categories }: { product?: Product; catego
   return (
     <form key={state.key} action={action} className="space-y-6" noValidate>
       {product && <input type="hidden" name="id" value={product.id} />}
+      {afterSave && <input type="hidden" name="after" value={afterSave} />}
       {state.error && <Notice>{state.error}</Notice>}
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -64,6 +90,24 @@ export function ProductForm({ product, categories }: { product?: Product; catego
               </option>
             ))}
           </Select>
+        </Field>
+
+        <Field label="Barcode" error={fe.barcode} hint="Scan the product's barcode, or type the number. Optional." className="sm:col-span-2">
+          <div className="relative">
+            <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              ref={barcodeInput}
+              name="barcode"
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              // The scanner ends with Enter; don't let it submit the form half filled
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Scan now"
+              className="num pl-10"
+            />
+          </div>
         </Field>
       </fieldset>
 

@@ -15,6 +15,13 @@
       "when": 1792760248297,
       "tag": "0001_product_sale_type",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792939469345,
+      "tag": "0002_product_barcode",
+      "breakpoints": true
     }
   ]
 }

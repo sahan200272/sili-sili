@@ -1,16 +1,35 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { addStock, type StockState } from "./actions";
 import { Field, Input, Notice, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { centsToInput, formatQty } from "@/lib/money";
+import { beep, isField, useBarcodeScanner } from "@/lib/use-barcode-scanner";
 
-type P = { id: string; name: string; unit: string; stock: number; costPrice: number };
+type P = { id: string; name: string; unit: string; stock: number; costPrice: number; barcode: string | null };
 
 export function StockForm({ products, initialId }: { products: P[]; initialId?: string }) {
   const [state, action] = useActionState<StockState, FormData>(addStock, {});
   const [pid, setPid] = useState(initialId ?? "");
   const selected = products.find((p) => p.id === pid);
+  const [scanMsg, setScanMsg] = useState<string>();
+  const qtyRef = useRef<HTMLInputElement>(null);
+
+  // Scan a product to choose it, then type the quantity
+  useBarcodeScanner(({ code, target }) => {
+    if (isField(target) && !(target instanceof HTMLSelectElement)) return false;
+    const p = products.find((x) => x.barcode === code);
+    if (!p) {
+      beep(false);
+      setScanMsg(`No product has barcode ${code}. Add the barcode on the product's page first.`);
+      return true;
+    }
+    beep();
+    setScanMsg(undefined);
+    setPid(p.id);
+    qtyRef.current?.focus();
+    return true;
+  });
 
   return (
     // key resets the inputs after each successful save
@@ -31,7 +50,7 @@ export function StockForm({ products, initialId }: { products: P[]; initialId?: 
         )}
       </Field>
       <Field label={`Quantity received${selected ? ` (${selected.unit})` : ""}`}>
-        <Input name="qty" inputMode="decimal" defaultValue={state.values?.qty} className="num" required />
+        <Input ref={qtyRef} name="qty" inputMode="decimal" defaultValue={state.values?.qty} className="num" required />
       </Field>
       <Field label="Cost price per unit (Rs)" hint="Optional. Updates the product's cost price.">
         <Input
@@ -49,6 +68,7 @@ export function StockForm({ products, initialId }: { products: P[]; initialId?: 
         <Input name="note" defaultValue={state.values?.note} placeholder="Optional" />
       </Field>
       <div className="space-y-3 sm:col-span-2">
+        {scanMsg && <Notice tone="warn">{scanMsg}</Notice>}
         {state.error && <Notice>{state.error}</Notice>}
         {state.ok && <Notice tone="ok">{state.ok}</Notice>}
         <SubmitButton className="w-full sm:w-auto">Add to stock</SubmitButton>

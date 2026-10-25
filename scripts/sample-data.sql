@@ -24,6 +24,13 @@ INSERT INTO products (id, name, category_id, unit, retail_price, wholesale_price
 UPDATE products SET sale_type = 'retail', wholesale_price = retail_price, wholesale_min_qty = 0 WHERE id IN ('p11');
 UPDATE products SET sale_type = 'wholesale', retail_price = wholesale_price, wholesale_min_qty = 0 WHERE id IN ('p04', 'p10');
 
+-- Example barcodes, to try scanning (type them fast + Enter, or use a scanner)
+UPDATE products SET barcode = '4792081000011' WHERE id = 'p01';
+UPDATE products SET barcode = '4792081000028' WHERE id = 'p02';
+UPDATE products SET barcode = '4792081000059' WHERE id = 'p05';
+UPDATE products SET barcode = '4792081000097' WHERE id = 'p09';
+UPDATE products SET barcode = '4792081000103' WHERE id = 'p10';
+
 INSERT INTO customers (id, name, phone, shop_name, type) VALUES
   ('c01', 'Nimal Perera', '0771234567', 'Perera Stores', 'wholesale'),
   ('c02', 'Kamala', '0719876543', NULL, 'retail');

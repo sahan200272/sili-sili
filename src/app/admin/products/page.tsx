@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { and, asc, eq, inArray, isNull, like, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { Plus, Search } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema } from "@/db";
@@ -42,6 +42,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
         id: p.id,
         name: p.name,
         unit: p.unit,
+        barcode: p.barcode,
         saleType: p.saleType,
         retailPrice: p.retailPrice,
         wholesalePrice: p.wholesalePrice,
@@ -56,7 +57,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
       .where(
         and(
           eq(p.isActive, filter !== "archived"),
-          q ? like(p.name, `%${q}%`) : undefined,
+          q ? or(like(p.name, `%${q}%`), eq(p.barcode, q.replace(/[\s-]/g, "").toUpperCase())) : undefined,
           cat === "none" ? isNull(p.categoryId) : cat ? eq(p.categoryId, cat) : undefined,
           filter === "low" ? lte(p.stock, sql`max(${p.lowStockLevel}, 0)`) : undefined,
           type ? inArray(p.saleType, ["both", type]) : undefined,
@@ -139,7 +140,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
         <input
           name="q"
           defaultValue={q}
-          placeholder="Search products"
+          placeholder="Search by name, or scan a barcode"
           aria-label="Search products"
           className={cn(inputClass, "pl-10")}
         />
@@ -187,6 +188,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
                     {r.categoryName ?? "No category"}
                     {!r.isPublic && " (hidden from public)"}
                   </p>
+                  {r.barcode && <p className="num text-xs text-muted">Barcode {r.barcode}</p>}
                   {r.saleType !== "both" && (
                     <span
                       className={cn(

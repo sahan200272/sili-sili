@@ -9,6 +9,7 @@ import { formatDateTime, toDateKey } from "@/lib/time";
 import { PRICE_LABEL } from "@/lib/pricing";
 import { SHOP } from "@/config/shop";
 import { VoidButton } from "./void-button";
+import { PrintButton } from "@/components/print-button";
 
 export const metadata: Metadata = { title: "Bill" };
 
@@ -28,11 +29,14 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
         subtitle={formatDateTime(sale.createdAt)}
         back={{ href: `/admin/sales?date=${toDateKey(sale.createdAt)}`, label: "Bills" }}
         actions={
-          sale.customerId && (
-            <LinkButton href={`/admin/customers/${sale.customerId}`} variant="outline">
-              {sale.customerName}
-            </LinkButton>
-          )
+          <>
+            <PrintButton saleId={sale.id}>Print bill</PrintButton>
+            {sale.customerId && (
+              <LinkButton href={`/admin/customers/${sale.customerId}`} variant="outline">
+                {sale.customerName}
+              </LinkButton>
+            )}
+          </>
         }
       />
       {sale.status === "void" && (

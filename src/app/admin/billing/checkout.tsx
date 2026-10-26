@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney, formatQty, parseMoney } from "@/lib/money";
 import { PRICE_LABEL, type BillMode, type PriceType } from "@/lib/pricing";
 import { createSale } from "./actions";
+import { PrintButton } from "@/components/print-button";
 import type { BillCustomer, BillProduct, Line, PayMethod } from "./types";
 
 type PricedLine = { line: Line; product: BillProduct; price: number; type: PriceType; total: number };
@@ -129,13 +130,14 @@ export function Checkout({
         title={saved.billNo ? `Bill #${saved.billNo}` : "Bill saved"}
         footer={
           <div className="flex gap-2">
+            <PrintButton saleId={saved.saleId} className="min-h-12 flex-1 px-2" />
             <Link
               href={`/admin/sales/${saved.saleId}`}
-              className="grid min-h-12 flex-1 place-items-center rounded-field border border-line-strong font-semibold"
+              className="grid min-h-12 flex-1 place-items-center rounded-field border border-line-strong px-2 font-semibold"
             >
               Open bill
             </Link>
-            <button type="button" onClick={newBill} autoFocus className="min-h-12 flex-[2] rounded-field bg-(--m) font-bold text-white">
+            <button type="button" onClick={newBill} autoFocus className="min-h-12 flex-[1.4] rounded-field bg-(--m) font-bold text-white">
               New bill
             </button>
           </div>

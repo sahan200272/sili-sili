@@ -567,6 +567,11 @@ export function BillingScreen({
           if (customer && balanceChange) {
             setCustomers((cs) => cs.map((c) => (c.id === customer.id ? { ...c, balance: c.balance + balanceChange } : c)));
           }
+          // The bill is saved: clear it now, so leaving with "Open bill" can't bring its items back
+          setLines([]);
+          try {
+            sessionStorage.removeItem(DRAFT_KEY);
+          } catch {}
         }}
         onNewBill={() => {
           setCheckoutOpen(false);

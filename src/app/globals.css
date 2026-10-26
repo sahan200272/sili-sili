@@ -128,3 +128,13 @@ input[type="number"] {
 .sheet-enter {
   animation: sheet-up 180ms ease-out;
 }
+
+/* Printing (receipts): white paper, hide on-screen helpers */
+@media print {
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -42,6 +42,16 @@ A USB (or Bluetooth "keyboard mode") scanner types the code fast and presses Ent
 - Product form: scan to fill the **Barcode** field. Products list: scan to find a product. Stock in: scan to pick the product.
 - No two products can share a barcode.
 
+### Receipt printing (58 mm thermal printer)
+
+**Print** on the saved-bill screen and **Print bill** on any bill print a 58 mm receipt (`src/app/receipt/[id]`). It goes through the computer's normal printer, so the printer's Windows driver must be installed. The footer line is `receiptFooter` in `src/config/shop.ts`; the phone and address there also print at the top.
+
+To print straight away without the print window, make the receipt printer the Windows default printer and open the app from a Chrome shortcut with silent printing:
+
+```
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\SiliSiliPOS" --app=https://sili-sili.silisili-store.workers.dev/admin
+```
+
 ### Tech
 
 Next.js 16 (App Router) + TypeScript, Tailwind CSS 4, Drizzle ORM, Cloudflare D1 (SQLite), deployed with OpenNext to Cloudflare Workers. Login uses PBKDF2 password hashing and server-side sessions; no third-party auth service.

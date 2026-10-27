@@ -514,6 +514,7 @@ export function BillingScreen({
       {unknownCode && (
         <UnknownBarcode
           code={unknownCode}
+          mode={mode}
           products={products}
           canLink={canLinkBarcodes}
           onClose={() => setUnknownCode(null)}
@@ -611,6 +612,7 @@ function PriceEditor({
     <Sheet
       open
       onClose={onClose}
+      className={mode === "retail" ? "mode-retail" : "mode-wholesale"}
       title="Change price"
       footer={
         <div className="flex gap-2">
@@ -683,12 +685,14 @@ function PriceEditor({
 
 function UnknownBarcode({
   code,
+  mode,
   products,
   canLink,
   onClose,
   onLinked,
 }: {
   code: string;
+  mode: BillMode;
   products: BillProduct[];
   canLink: boolean;
   onClose: () => void;
@@ -719,7 +723,7 @@ function UnknownBarcode({
   }
 
   return (
-    <Sheet open onClose={onClose} title={linking ? "Which product is this?" : "Barcode not found"}>
+    <Sheet open onClose={onClose} className={mode === "retail" ? "mode-retail" : "mode-wholesale"} title={linking ? "Which product is this?" : "Barcode not found"}>
       {!linking ? (
         <div className="space-y-4">
           <p>

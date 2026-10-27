@@ -10,6 +10,7 @@ import { PRICE_LABEL } from "@/lib/pricing";
 import { SHOP } from "@/config/shop";
 import { VoidButton } from "./void-button";
 import { PrintButton } from "@/components/print-button";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 
 export const metadata: Metadata = { title: "Bill" };
 
@@ -30,7 +31,8 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
         back={{ href: `/admin/sales?date=${toDateKey(sale.createdAt)}`, label: "Bills" }}
         actions={
           <>
-            <PrintButton saleId={sale.id}>Print bill</PrintButton>
+            <PrintButton href={`/receipt/${sale.id}`}>Print bill</PrintButton>
+            <WhatsAppButton saleId={sale.id} />
             {sale.customerId && (
               <LinkButton href={`/admin/customers/${sale.customerId}`} variant="outline">
                 {sale.customerName}

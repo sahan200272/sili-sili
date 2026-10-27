@@ -8,6 +8,7 @@ import { SHOP } from "@/config/shop";
 import { formatMoney, formatQty } from "@/lib/money";
 import { formatDateTime } from "@/lib/time";
 import { ReceiptPrinter } from "./receipt-printer";
+import { Row, Rule } from "../parts";
 
 export const metadata: Metadata = { title: "Receipt" };
 export const dynamic = "force-dynamic";
@@ -83,7 +84,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
 
         {sale.creditAmount > 0 ? (
           <>
-            <Row label="Paid now" value={formatMoney(sale.cashPaid)} />
+            {sale.cashPaid > 0 && <Row label="Paid now" value={formatMoney(sale.cashPaid)} />}
             <Row label="On credit" value={formatMoney(sale.creditAmount)} bold />
           </>
         ) : (
@@ -114,19 +115,6 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
           Print
         </button>
       </p>
-    </div>
-  );
-}
-
-function Rule() {
-  return <div className="my-1 border-t border-dashed border-black" />;
-}
-
-function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-2 ${bold ? "font-bold" : ""}`}>
-      <span>{label}</span>
-      <span>{value}</span>
     </div>
   );
 }

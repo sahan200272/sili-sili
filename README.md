@@ -42,6 +42,11 @@ A USB (or Bluetooth "keyboard mode") scanner types the code fast and presses Ent
 - Product form: scan to fill the **Barcode** field. Products list: scan to find a product. Stock in: scan to pick the product.
 - No two products can share a barcode.
 
+### End-of-day summary and WhatsApp bills
+
+- **Day summary** (Home → End of day summary, or Bills → Day summary): every product sold that day with quantity (retail / wholesale) and amount, plus sales, cash in, credit given and paid back, discounts and profit. **Print summary** prints it on the receipt printer; **WhatsApp** shares it.
+- **WhatsApp** on the saved-bill screen and on each bill: opens a window with the customer's saved phone and the bill message, then WhatsApp ready to send (`src/lib/messages.ts`).
+
 ### Receipt printing (58 mm thermal printer)
 
 **Print** on the saved-bill screen and **Print bill** on any bill print a 58 mm receipt (`src/app/receipt/[id]`). It goes through the computer's normal printer, so the printer's Windows driver must be installed. The footer line is `receiptFooter` in `src/config/shop.ts`; the phone and address there also print at the top.

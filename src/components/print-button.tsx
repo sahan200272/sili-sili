@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
  * frame and prints itself. With Chrome's silent printing set up, it goes straight
  * to the receipt printer; otherwise the normal print window opens.
  */
-export function PrintButton({ saleId, className, children }: { saleId: string; className?: string; children?: ReactNode }) {
+export function PrintButton({ href, className, children }: { href: string; className?: string; children?: ReactNode }) {
   const [busy, setBusy] = useState(false);
 
   function print() {
@@ -19,7 +19,7 @@ export function PrintButton({ saleId, className, children }: { saleId: string; c
     frame.title = "Receipt";
     frame.setAttribute("aria-hidden", "true");
     frame.style.cssText = "position:fixed;left:-10000px;top:0;width:58mm;height:400px;border:0;opacity:0;pointer-events:none";
-    frame.src = `/receipt/${saleId}?print=1`;
+    frame.src = `${href}${href.includes("?") ? "&" : "?"}print=1`;
     frame.onload = () => setTimeout(() => setBusy(false), 1200);
     document.body.appendChild(frame);
   }

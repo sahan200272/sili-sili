@@ -1,7 +1,11 @@
 "use client";
 import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
+
+// Open sheets, oldest first. Escape closes only the newest (top) one.
+const openSheets: string[] = [];
 
 /** Bottom sheet on phones, centred dialog on larger screens. */
 export function Sheet({
@@ -30,18 +34,22 @@ export function Sheet({
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onEscape();
+    openSheets.push(titleId);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && openSheets.at(-1) === titleId && onEscape();
     window.addEventListener("keydown", onKey);
     // Focus the sheet for keyboard users, unless an input inside already took focus (autoFocus)
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      const i = openSheets.lastIndexOf(titleId);
+      if (i !== -1) openSheets.splice(i, 1);
     };
-  }, [open]);
+  }, [open, titleId]);
 
   if (!open) return null;
-  return (
+  // Drawn at page level, so a sheet opened from inside another sheet covers the whole screen
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 bg-ink/40" onClick={onClose} aria-hidden />
       <div
@@ -71,6 +79,7 @@ export function Sheet({
         <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
         {footer && <div className="safe-bottom border-t border-line px-4 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

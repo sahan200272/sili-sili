@@ -11,17 +11,11 @@ import { formatMoney } from "@/lib/money";
 import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/cn";
 import { SHOP } from "@/config/shop";
+import { whatsappLink } from "@/lib/phone";
 import { PaymentForm, RemoveSpecial, SpecialPriceForm } from "./customer-tools";
 
 export const metadata: Metadata = { title: "Customer" };
 
-/** 0771234567 -> 94771234567 for WhatsApp links */
-function waNumber(phone: string) {
-  const d = phone.replace(/\D/g, "");
-  if (d.startsWith("94")) return d;
-  if (d.startsWith("0")) return "94" + d.slice(1);
-  return d;
-}
 
 export default async function CustomerPage({ params }: PageProps<"/admin/customers/[id]">) {
   const user = await requireUser();
@@ -74,9 +68,7 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
 
   const reminder =
     c.phone && balance > 0
-      ? `https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(
-          `Hello ${c.name}, this is ${SHOP.name}. Your balance due is ${formatMoney(balance)}. Thank you.`,
-        )}`
+      ? whatsappLink(`Hello ${c.name}, this is ${SHOP.name}. Your balance due is ${formatMoney(balance)}. Thank you.`, c.phone)
       : null;
   const isOwner = user.role === "owner";
 

@@ -1,5 +1,5 @@
 "use server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { billMessage, dayMessage } from "@/lib/messages";
@@ -35,4 +35,22 @@ export async function getDayShare(dateKey: string): Promise<Share> {
   if (start == null) return { text: "", phone: null, to: null, error: "Date not valid." };
   const summary = await daySummary(getDb(), start);
   return { text: dayMessage(start, summary, user.role === "owner"), phone: null, to: null };
+}
+
+export type PhoneContact = { id: string; name: string; shopName: string | null; phone: string };
+
+/** Saved customers who have a phone number, for picking who to send to */
+export async function getCustomerPhones(): Promise<PhoneContact[]> {
+  await requireUser();
+  const rows = await getDb()
+    .select({
+      id: schema.customers.id,
+      name: schema.customers.name,
+      shopName: schema.customers.shopName,
+      phone: schema.customers.phone,
+    })
+    .from(schema.customers)
+    .where(isNotNull(schema.customers.phone))
+    .orderBy(asc(schema.customers.name));
+  return rows.filter((r): r is PhoneContact => !!r.phone);
 }

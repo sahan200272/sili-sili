@@ -78,7 +78,7 @@ export default async function SettingsPage() {
             </div>
             <div>
               <dt className="inline text-muted">Phone: </dt>
-              <dd className="inline">{SHOP.phone || "not set"}</dd>
+              <dd className="inline">{SHOP.phone_1 || "not set"}</dd>
             </div>
             <div>
               <dt className="inline text-muted">Address: </dt>

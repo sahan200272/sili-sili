@@ -51,7 +51,7 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
         <Panel className="num">
           <div className="border-b border-dashed border-line-strong pb-3 text-center">
             <p className="font-display text-xl font-bold">{SHOP.name}</p>
-            {SHOP.phone && <p className="text-sm text-muted">{SHOP.phone}</p>}
+            {SHOP.phone_1 && <p className="text-sm text-muted">{SHOP.phone_1}</p>}
             <p className="mt-1 text-sm text-muted">
               Bill #{sale.billNo}, {formatDateTime(sale.createdAt)}
             </p>

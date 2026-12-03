@@ -10,7 +10,7 @@ import type { DaySummary } from "./queries";
 export function billMessage(sale: Sale, items: SaleItem[], balance: number): string {
   const out: string[] = [];
   out.push(`*${SHOP.name}*`);
-  if (SHOP.phone) out.push(`Tel: ${SHOP.phone}`);
+  if (SHOP.phone_1) out.push(`Tel: ${SHOP.phone_1}`);
   out.push("");
   if (sale.status === "void") out.push("*CANCELLED BILL*");
   out.push(`*Bill #${sale.billNo}* (${sale.mode === "retail" ? "Retail" : "Wholesale"})`);

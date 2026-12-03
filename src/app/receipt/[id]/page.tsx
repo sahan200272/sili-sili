@@ -43,7 +43,8 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
         <header className="pb-1.5 text-center">
           <p className="text-[15px] font-bold leading-tight">{SHOP.name}</p>
           {SHOP.address && <p>{SHOP.address}</p>}
-          {SHOP.phone && <p>Tel: {SHOP.phone}</p>}
+          {SHOP.phone_1 && <p>Tel: {SHOP.phone_1}</p>}
+          {SHOP.phone_2 && <p>Tel: {SHOP.phone_2}</p>}
         </header>
 
         {sale.status === "void" && (

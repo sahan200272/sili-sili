@@ -60,11 +60,22 @@ export default async function PublicPage() {
             {SHOP.name}
           </h1>
           <p className="mt-3 max-w-xl text-lg text-muted">{SHOP.tagline}</p>
-          {(SHOP.phone_1 || SHOP.address) && (
+          {(SHOP.phone_1 || SHOP.phone_2 || SHOP.address) && (
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 font-semibold">
               {SHOP.phone_1 && (
-                <a href={`tel:${SHOP.phone_1.replace(/\s/g, "")}`} className="text-retail hover:underline">
+                <a
+                  href={`tel:${SHOP.phone_1.replace(/\s/g, "")}`}
+                  className="text-retail hover:underline"
+                >
                   Call {SHOP.phone_1}
+                </a>
+              )}
+              {SHOP.phone_2 && (
+                <a
+                  href={`tel:${SHOP.phone_2.replace(/\s/g, "")}`}
+                  className="text-retail hover:underline"
+                >
+                  Call {SHOP.phone_2}
                 </a>
               )}
               {SHOP.address && <span>{SHOP.address}</span>}
@@ -76,7 +87,8 @@ export default async function PublicPage() {
       <main className="mx-auto max-w-3xl px-4 pb-16 sm:px-6">
         <Catalog items={items} />
         <p className="mt-8 text-sm text-muted">
-          Prices and stock as of {formatDateTime(requestTime())}. Prices may change; please confirm at the shop.
+          Prices and stock as of {formatDateTime(requestTime())}. Prices may
+          change; please confirm at the shop.
         </p>
       </main>
 

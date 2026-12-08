@@ -52,6 +52,7 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
           <div className="border-b border-dashed border-line-strong pb-3 text-center">
             <p className="font-display text-xl font-bold">{SHOP.name}</p>
             {SHOP.phone_1 && <p className="text-sm text-muted">{SHOP.phone_1}</p>}
+            {SHOP.phone_2 && <p className="text-sm text-muted">{SHOP.phone_2}</p>}
             <p className="mt-1 text-sm text-muted">
               Bill #{sale.billNo}, {formatDateTime(sale.createdAt)}
             </p>

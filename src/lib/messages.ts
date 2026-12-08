@@ -11,6 +11,7 @@ export function billMessage(sale: Sale, items: SaleItem[], balance: number): str
   const out: string[] = [];
   out.push(`*${SHOP.name}*`);
   if (SHOP.phone_1) out.push(`Tel: ${SHOP.phone_1}`);
+  if (SHOP.phone_2) out.push(`Tel: ${SHOP.phone_2}`);
   out.push("");
   if (sale.status === "void") out.push("*CANCELLED BILL*");
   out.push(`*Bill #${sale.billNo}* (${sale.mode === "retail" ? "Retail" : "Wholesale"})`);

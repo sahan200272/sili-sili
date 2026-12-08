@@ -76,6 +76,8 @@ export const products = sqliteTable(
     costPrice: integer("cost_price").notNull().default(0), // cents
     stock: real("stock").notNull().default(0),
     lowStockLevel: real("low_stock_level").notNull().default(0),
+    // Printed barcode, as the scanner types it. Optional, never shared by two products.
+    barcode: text("barcode"),
     isPublic: integer("is_public", { mode: "boolean" }).notNull().default(true),
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     createdAt: createdAt(),
@@ -86,6 +88,7 @@ export const products = sqliteTable(
   (t) => [
     index("products_category_idx").on(t.categoryId),
     index("products_name_idx").on(t.name),
+    uniqueIndex("products_barcode_unique").on(t.barcode),
   ],
 );
 

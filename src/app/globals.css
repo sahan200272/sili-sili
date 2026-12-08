@@ -107,7 +107,13 @@ input[type="number"] {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Billing mode tint: everything that uses --m changes with the mode switch */
+/* Billing mode tint: everything that uses --m changes with the mode switch.
+   Retail is the default, so a --m colour is never left empty (invisible). */
+:root {
+  --m: var(--color-retail);
+  --m-soft: var(--color-retail-soft);
+  --m-deep: var(--color-retail-deep);
+}
 .mode-retail {
   --m: var(--color-retail);
   --m-soft: var(--color-retail-soft);
@@ -127,4 +133,14 @@ input[type="number"] {
 }
 .sheet-enter {
   animation: sheet-up 180ms ease-out;
+}
+
+/* Printing (receipts): white paper, hide on-screen helpers */
+@media print {
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
 }

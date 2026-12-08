@@ -21,6 +21,7 @@ export default async function StockPage({ searchParams }: PageProps<"/admin/stoc
         unit: schema.products.unit,
         stock: schema.products.stock,
         costPrice: schema.products.costPrice,
+        barcode: schema.products.barcode,
       })
       .from(schema.products)
       .where(eq(schema.products.isActive, true))
@@ -44,7 +45,7 @@ export default async function StockPage({ searchParams }: PageProps<"/admin/stoc
 
   return (
     <>
-      <PageHeader title="Stock in" subtitle="Record stock that arrived from a supplier." />
+      <PageHeader title="Stock in" subtitle="Record stock that arrived from a supplier. Scan a product to pick it." />
       <Panel className="mb-6">
         {products.length === 0 ? (
           <p className="text-muted">Add products first, then record stock here.</p>

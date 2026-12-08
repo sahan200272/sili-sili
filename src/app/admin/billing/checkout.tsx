@@ -8,6 +8,8 @@ import { cn } from "@/lib/cn";
 import { formatMoney, formatQty, parseMoney } from "@/lib/money";
 import { PRICE_LABEL, type BillMode, type PriceType } from "@/lib/pricing";
 import { createSale } from "./actions";
+import { PrintButton } from "@/components/print-button";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import type { BillCustomer, BillProduct, Line, PayMethod } from "./types";
 
 type PricedLine = { line: Line; product: BillProduct; price: number; type: PriceType; total: number };
@@ -126,16 +128,19 @@ export function Checkout({
       <Sheet
         open={open}
         onClose={newBill}
+        className={mode === "retail" ? "mode-retail" : "mode-wholesale"}
         title={saved.billNo ? `Bill #${saved.billNo}` : "Bill saved"}
         footer={
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <PrintButton href={`/receipt/${saved.saleId}`} className="min-h-12 px-2" />
+            <WhatsAppButton saleId={saved.saleId} className="min-h-12 px-2" />
             <Link
               href={`/admin/sales/${saved.saleId}`}
-              className="grid min-h-12 flex-1 place-items-center rounded-field border border-line-strong font-semibold"
+              className="grid min-h-12 place-items-center rounded-field border border-line-strong px-2 font-semibold"
             >
               Open bill
             </Link>
-            <button type="button" onClick={newBill} autoFocus className="min-h-12 flex-[2] rounded-field bg-(--m) font-bold text-white">
+            <button type="button" onClick={newBill} autoFocus className="min-h-12 rounded-field bg-(--m) font-bold text-white">
               New bill
             </button>
           </div>
@@ -160,6 +165,7 @@ export function Checkout({
     <Sheet
       open={open}
       onClose={close}
+      className={mode === "retail" ? "mode-retail" : "mode-wholesale"}
       title="Checkout"
       footer={
         <button

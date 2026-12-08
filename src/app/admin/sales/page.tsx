@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { and, desc, gte, lt } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema } from "@/db";
-import { Empty, ModeTag, PageHeader, inputClass } from "@/components/ui";
+import { Empty, LinkButton, ModeTag, PageHeader, inputClass } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { DAY, dayStart, formatDate, formatTime, fromDateKey, requestTime, toDateKey } from "@/lib/time";
 import { cn } from "@/lib/cn";
@@ -28,7 +28,15 @@ export default async function SalesPage({ searchParams }: PageProps<"/admin/sale
 
   return (
     <>
-      <PageHeader title="Bills" subtitle={isToday ? "Today" : formatDate(start)} />
+      <PageHeader
+        title="Bills"
+        subtitle={isToday ? "Today" : formatDate(start)}
+        actions={
+          <LinkButton href={`/admin/sales/summary?date=${toDateKey(start)}`} variant="outline">
+            Day summary
+          </LinkButton>
+        }
+      />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={`/admin/sales?date=${toDateKey(start - DAY)}`} className="rounded-field border border-line-strong bg-surface px-3 py-2 font-semibold">
           ‹ Previous day

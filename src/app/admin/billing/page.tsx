@@ -8,7 +8,7 @@ import { BillingScreen } from "./billing-screen";
 export const metadata: Metadata = { title: "New bill" };
 
 export default async function BillingPage({ searchParams }: PageProps<"/admin/billing">) {
-  await requireUser();
+  const user = await requireUser();
   const sp = await searchParams;
   const db = getDb();
   const p = schema.products;
@@ -20,6 +20,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/admin/bi
         unit: p.unit,
         category: schema.categories.name,
         saleType: p.saleType,
+        barcode: p.barcode,
         retailPrice: p.retailPrice,
         wholesalePrice: p.wholesalePrice,
         wholesaleMinQty: p.wholesaleMinQty,
@@ -39,6 +40,8 @@ export default async function BillingPage({ searchParams }: PageProps<"/admin/bi
         products={products}
         customers={customers}
         initialCustomerId={typeof sp.customer === "string" ? sp.customer : undefined}
+        initialScan={typeof sp.scan === "string" ? sp.scan : undefined}
+        canLinkBarcodes={user.role === "owner"}
       />
     </>
   );

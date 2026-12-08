@@ -33,6 +33,30 @@ For each item, the first rule that applies wins:
 
 The same rule runs in the browser and again on the server when the bill is saved (`src/lib/pricing.ts`).
 
+### Barcode scanner
+
+A USB (or Bluetooth "keyboard mode") scanner types the code fast and presses Enter; the app tells that apart from normal typing (`src/lib/use-barcode-scanner.ts`).
+
+- New bill: a scan adds the product (again = one more). Scanning on any other shop page opens New bill with the product.
+- Unknown barcode: **Link to a product** saves it on an existing product; **Add as new product** opens the form with the barcode filled in, then returns to the bill.
+- Product form: scan to fill the **Barcode** field. Products list: scan to find a product. Stock in: scan to pick the product.
+- No two products can share a barcode.
+
+### End-of-day summary and WhatsApp bills
+
+- **Day summary** (Home → End of day summary, or Bills → Day summary): every product sold that day with quantity (retail / wholesale) and amount, plus sales, cash in, credit given and paid back, discounts and profit. **Print summary** prints it on the receipt printer; **WhatsApp** shares it.
+- **WhatsApp** on the saved-bill screen and on each bill: opens a window with the customer's saved phone and the bill message, then WhatsApp ready to send (`src/lib/messages.ts`).
+
+### Receipt printing (58 mm thermal printer)
+
+**Print** on the saved-bill screen and **Print bill** on any bill print a 58 mm receipt (`src/app/receipt/[id]`). It goes through the computer's normal printer, so the printer's Windows driver must be installed. The footer line is `receiptFooter` in `src/config/shop.ts`; the phone and address there also print at the top.
+
+To print straight away without the print window, make the receipt printer the Windows default printer and open the app from a Chrome shortcut with silent printing:
+
+```
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\SiliSiliPOS" --app=https://sili-sili.silisili-store.workers.dev/admin
+```
+
 ### Tech
 
 Next.js 16 (App Router) + TypeScript, Tailwind CSS 4, Drizzle ORM, Cloudflare D1 (SQLite), deployed with OpenNext to Cloudflare Workers. Login uses PBKDF2 password hashing and server-side sessions; no third-party auth service.

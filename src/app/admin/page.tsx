@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { desc, gte } from "drizzle-orm";
-import { PackagePlus, ReceiptText, UserPlus } from "lucide-react";
+import { ClipboardList, PackagePlus, ReceiptText, UserPlus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema } from "@/db";
 import { lowStock, paymentsReceived, salesSummary, totalOwed } from "@/lib/queries";
@@ -145,6 +145,9 @@ export default async function Dashboard() {
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">
+        <LinkButton href="/admin/sales/summary" variant="outline">
+          <ClipboardList className="size-5" aria-hidden /> End of day summary
+        </LinkButton>
         <LinkButton href="/admin/stock" variant="outline">
           <PackagePlus className="size-5" aria-hidden /> Stock in
         </LinkButton>

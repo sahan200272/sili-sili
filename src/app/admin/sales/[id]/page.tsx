@@ -9,6 +9,8 @@ import { formatDateTime, toDateKey } from "@/lib/time";
 import { PRICE_LABEL } from "@/lib/pricing";
 import { SHOP } from "@/config/shop";
 import { VoidButton } from "./void-button";
+import { PrintButton } from "@/components/print-button";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 
 export const metadata: Metadata = { title: "Bill" };
 
@@ -28,11 +30,15 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
         subtitle={formatDateTime(sale.createdAt)}
         back={{ href: `/admin/sales?date=${toDateKey(sale.createdAt)}`, label: "Bills" }}
         actions={
-          sale.customerId && (
-            <LinkButton href={`/admin/customers/${sale.customerId}`} variant="outline">
-              {sale.customerName}
-            </LinkButton>
-          )
+          <>
+            <PrintButton href={`/receipt/${sale.id}`}>Print bill</PrintButton>
+            <WhatsAppButton saleId={sale.id} />
+            {sale.customerId && (
+              <LinkButton href={`/admin/customers/${sale.customerId}`} variant="outline">
+                {sale.customerName}
+              </LinkButton>
+            )}
+          </>
         }
       />
       {sale.status === "void" && (
@@ -45,7 +51,8 @@ export default async function SalePage({ params }: PageProps<"/admin/sales/[id]"
         <Panel className="num">
           <div className="border-b border-dashed border-line-strong pb-3 text-center">
             <p className="font-display text-xl font-bold">{SHOP.name}</p>
-            {SHOP.phone && <p className="text-sm text-muted">{SHOP.phone}</p>}
+            {SHOP.phone_1 && <p className="text-sm text-muted">{SHOP.phone_1}</p>}
+            {SHOP.phone_2 && <p className="text-sm text-muted">{SHOP.phone_2}</p>}
             <p className="mt-1 text-sm text-muted">
               Bill #{sale.billNo}, {formatDateTime(sale.createdAt)}
             </p>

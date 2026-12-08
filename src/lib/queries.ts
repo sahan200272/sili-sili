@@ -118,3 +118,48 @@ export async function dailyTotals(db: Db, from: number, to: number) {
     .groupBy(day)
     .orderBy(desc(day));
 }
+
+/** Every product sold between two times: quantity (split retail / wholesale), amount and profit */
+export async function productsSold(db: Db, from: number, to: number) {
+  const i = schema.saleItems;
+  const s = schema.sales;
+  return db
+    .select({
+      name: i.productName,
+      unit: i.unit,
+      qty: sql<number>`sum(${i.qty})`,
+      retailQty: sql<number>`sum(case when ${s.mode} = 'retail' then ${i.qty} else 0 end)`,
+      wholesaleQty: sql<number>`sum(case when ${s.mode} = 'wholesale' then ${i.qty} else 0 end)`,
+      amount: sql<number>`sum(${i.lineTotal})`,
+      profit: sql<number>`sum(${i.lineTotal}) - sum(round(${i.qty} * ${i.costPrice}))`,
+    })
+    .from(i)
+    .innerJoin(s, eq(s.id, i.saleId))
+    .where(and(eq(s.status, "completed"), gte(s.createdAt, from), lt(s.createdAt, to)))
+    .groupBy(i.productName, i.unit)
+    .orderBy(asc(i.productName));
+}
+
+/** Everything for one day's summary (screen, printed slip and WhatsApp message) */
+export async function daySummary(db: Db, dayStartMs: number) {
+  const to = dayStartMs + 86_400_000;
+  const [totals, products, paidBack, cancelled] = await Promise.all([
+    salesSummary(db, dayStartMs, to),
+    productsSold(db, dayStartMs, to),
+    paymentsReceived(db, dayStartMs, to),
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(schema.sales)
+      .where(and(eq(schema.sales.status, "void"), gte(schema.sales.createdAt, dayStartMs), lt(schema.sales.createdAt, to))),
+  ]);
+  return {
+    totals,
+    products,
+    paidBack,
+    cancelled: cancelled[0]?.n ?? 0,
+    /** Cash that should be in the drawer from today's bills and credit payments */
+    cashIn: totals.cashPaid + paidBack,
+  };
+}
+
+export type DaySummary = Awaited<ReturnType<typeof daySummary>>;
